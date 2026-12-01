@@ -76,6 +76,65 @@ async function fetchGraphProfile(accessToken: string): Promise<{
   }
 }
 
+type PersonneMicrosoft = { id: string; nom: string; email: string; poste?: string; departement?: string };
+
+const CHAMPS_PERSONNE = "id,displayName,mail,userPrincipalName,jobTitle,department";
+
+function versPersonne(r: Record<string, unknown> | null | undefined): PersonneMicrosoft | null {
+  const email = (r?.mail || r?.userPrincipalName) as string | undefined;
+  if (!r?.id || !email) return null;
+  return {
+    id: String(r.id),
+    nom: String(r.displayName || email),
+    email,
+    poste: (r.jobTitle as string) || undefined,
+    departement: (r.department as string) || undefined,
+  };
+}
+
+/**
+ * Chaîne des managers de l'utilisateur connecté : [N+1, N+2, …] (au plus 10 niveaux).
+ * 1er essai : une seule requête ($expand manager sur tous les niveaux) ;
+ * repli : on remonte manager par manager. Renvoie [] si Microsoft refuse.
+ */
+async function lireChaineManagers(accessToken: string): Promise<PersonneMicrosoft[]> {
+  const entetes = { Authorization: `Bearer ${accessToken}` };
+  try {
+    const res = await fetch(
+      `https://graph.microsoft.com/v1.0/me?$select=id&$expand=manager($levels=max;$select=${CHAMPS_PERSONNE})`,
+      { headers: { ...entetes, ConsistencyLevel: "eventual" } },
+    );
+    if (res.ok) {
+      const chaine: PersonneMicrosoft[] = [];
+      let noeud = (await res.json())?.manager;
+      while (noeud && chaine.length < 10) {
+        const p = versPersonne(noeud);
+        if (!p) break;
+        chaine.push(p);
+        noeud = noeud.manager;
+      }
+      if (chaine.length > 0) return chaine;
+    } else {
+      console.warn(`[NextAuth Graph API] Chaîne de managers ($expand) indisponible (status ${res.status}), repli niveau par niveau`);
+    }
+
+    const chaine: PersonneMicrosoft[] = [];
+    let url = `https://graph.microsoft.com/v1.0/me/manager?$select=${CHAMPS_PERSONNE}`;
+    while (chaine.length < 10) {
+      const r = await fetch(url, { headers: entetes });
+      if (!r.ok) break; // 404 = sommet de l'organigramme ; 403 = droits insuffisants
+      const p = versPersonne(await r.json());
+      if (!p || chaine.some((x) => x.id === p.id)) break;
+      chaine.push(p);
+      url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(p.id)}/manager?$select=${CHAMPS_PERSONNE}`;
+    }
+    return chaine;
+  } catch (e) {
+    console.error("[NextAuth Graph API] Lecture de la chaîne de managers impossible :", e);
+    return [];
+  }
+}
+
 /**
  * Collaborateurs directs (Microsoft 365 /me/directReports, permission User.ReadBasic.All déjà accordée)
  * envoyés à l'API par CE serveur (canal "serveur"). Ne bloque jamais la connexion.
@@ -88,8 +147,9 @@ async function synchroniserEquipeMicrosoft(accessToken: string, identite: Identi
     for (let page = 0; url && page < 5; page++) {
       const res: Response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
       if (!res.ok) {
+        // On continue : la chaîne des managers doit être enregistrée même sans équipe
         console.warn(`[NextAuth Graph API] /me/directReports indisponible (status ${res.status})`);
-        return;
+        break;
       }
       const data = await res.json();
       for (const r of data.value ?? []) {
@@ -100,12 +160,13 @@ async function synchroniserEquipeMicrosoft(accessToken: string, identite: Identi
       }
       url = data["@odata.nextLink"] ?? null;
     }
-    if (collaborateurs.length === 0) return;
+    const chaine = await lireChaineManagers(accessToken);
+    if (collaborateurs.length === 0 && chaine.length === 0) return;
 
     const res = await appelerApi({ ...identite, canal: "serveur" }, "/auth/sync-equipe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ collaborateurs }),
+      body: JSON.stringify({ collaborateurs, chaine }),
     });
     const bilan = await res.json().catch(() => null);
     console.log(`[NextAuth] Équipe Microsoft synchronisée (status ${res.status}) :`, bilan);
