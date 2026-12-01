@@ -4,6 +4,10 @@
 // ============================================================
 
 import Link from "next/link";
+import { APPLICATIONS } from "../data/catalogue";
+
+/** Le raccourci « Nouvelle demande » suit la disponibilité de l'application Absences */
+const absencesDisponible = APPLICATIONS.some((a) => a.id === "absences" && a.statut === "DISPONIBLE");
 
 interface Props {
   prenom: string;
@@ -29,12 +33,14 @@ export function WelcomeHero({ prenom, dateDuJour, salutation, resume }: Props) {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-        <Link
-          href="/absences/nouvelle"
-          className="inline-flex items-center justify-center h-11 px-5 bg-agilly-primary text-white text-sm font-semibold hover:bg-agilly-primary-hover transition-colors"
-        >
-          Nouvelle demande
-        </Link>
+        {absencesDisponible && (
+          <Link
+            href="/absences/nouvelle"
+            className="inline-flex items-center justify-center h-11 px-5 bg-agilly-primary text-white text-sm font-semibold hover:bg-agilly-primary-hover transition-colors"
+          >
+            Nouvelle demande
+          </Link>
+        )}
         <Link
           href="/portail/annuaire"
           className="inline-flex items-center justify-center h-11 px-5 bg-white/80 border border-slate-200 text-agilly-black text-sm font-semibold hover:bg-white hover:border-slate-300 transition-colors"

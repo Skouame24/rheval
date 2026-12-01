@@ -61,7 +61,8 @@ export const APPLICATIONS: PortailApp[] = [
     departement: "RH",
     icon: "absences",
     href: "/absences",
-    statut: "DISPONIBLE",
+    // Module en cours de finalisation : repasser à "DISPONIBLE" à la mise en service
+    statut: "BIENTOT",
   },
   {
     id: "competences",
@@ -86,7 +87,8 @@ export const APPLICATIONS: PortailApp[] = [
     departement: "OPERATIONS",
     icon: "missions",
     href: "/absences/missions",
-    statut: "DISPONIBLE",
+    // Module en cours de finalisation : repasser à "DISPONIBLE" à la mise en service
+    statut: "BIENTOT",
   },
 ];
 
