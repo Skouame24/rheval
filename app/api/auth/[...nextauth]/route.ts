@@ -317,6 +317,8 @@ const authOptions: NextAuthOptions = {
         session.user.mobilePhone = token.mobilePhone || "";
         session.user.department = token.department || "Direction Générale";
         session.user.manager = token.manager || null;
+        // Session de démonstration : seulement si le serveur est réellement en mode démo
+        session.user.demo = token.demo === true && modeDemoActif();
       }
       return session;
     },

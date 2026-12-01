@@ -1,23 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getProviders, signIn } from "next-auth/react";
-
 /** Comptes fictifs proposés en mode démonstration (le serveur fait foi, voir lib/server/modeDemo.ts) */
-const COMPTES_DEMO = [
-  { cle: "salarie", libelle: "Salariée — Aminata DIALLO" },
-  { cle: "salarie2", libelle: "Salarié — Yannick ASSI" },
-  { cle: "responsable", libelle: "Responsable (N+1) — Koffi BROU" },
-  { cle: "directeur", libelle: "Directeur (N+2) — Serge AKA" },
-  { cle: "rh", libelle: "Chargée RH — Fatim KONATÉ" },
-  { cle: "drh", libelle: "DRH — Mariam TOURÉ" },
-  { cle: "dg", libelle: "Directeur Général — Paul-Henri N'GUESSAN" },
-  { cle: "admin", libelle: "Administrateur — Ibrahim SANGARÉ" },
-];
+import { COMPTES_DEMO } from "../data/comptesDemo";
 
 /** Connexion démo : visible seulement avec ?demo=1 ET si le serveur l'autorise */
 function ConnexionDemo() {
   const [visible, setVisible] = useState(false);
-  const [compte, setCompte] = useState(COMPTES_DEMO[0].cle);
+  const [compte, setCompte] = useState<string>(COMPTES_DEMO[0].cle);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("demo") !== "1") return;

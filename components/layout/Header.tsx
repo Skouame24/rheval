@@ -10,6 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ROLE_METADATA } from "@/lib/constants/roles";
 import type { Role } from "@/types";
 import { useAuth } from "@/contexts/AuthContext";
+import { ChangerProfilDemo } from "@/features/auth/components/ChangerProfilDemo";
 import { detectRoleFromPoste, estPdgPoste } from "@/lib/utils/roleDetector";
 import { notificationsApi, type AppNotification } from "@/lib/api";
 import { APPS_EVALUATION, isAbsenceNotif as isAbsenceScope } from "@/lib/utils/notificationScope";
@@ -382,7 +383,9 @@ export function Header({ role: initialRole, userName: initialUserName, pageTitle
                 )}
               </div>
 
-              
+              {/* Session de démonstration uniquement : passer d'un compte fictif à l'autre */}
+              <ChangerProfilDemo emailActuel={user?.email} />
+
                 <Link
                   href="/portail"
                   className="flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-[#F0822A] hover:bg-orange-50 transition-colors border-b border-slate-100"
