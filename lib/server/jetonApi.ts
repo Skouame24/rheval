@@ -18,6 +18,11 @@ export interface IdentitePortail {
   name?: string;
   /** Rôle calculé par le SSO (utilisé seulement à la création du compte) */
   role?: string;
+  /**
+   * "serveur" : appel émis par ce serveur lui-même (jamais par le proxy navigateur).
+   * Ne jamais le dériver de la session ou d'une requête du navigateur.
+   */
+  canal?: "serveur";
 }
 
 const base64url = (data: string | Buffer) => Buffer.from(data).toString("base64url");

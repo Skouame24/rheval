@@ -6,8 +6,31 @@
 
 import NextAuth, { type NextAuthOptions } from "next-auth";
 import AzureADProvider from "next-auth/providers/azure-ad";
+import CredentialsProvider from "next-auth/providers/credentials";
 import type { Role } from "@/types";
 import { detectRoleFromPoste } from "@/lib/utils/roleDetector";
+import { COMPTES_DEMO, compteDemo, modeDemoActif } from "@/lib/server/modeDemo";
+import { appelerApi, type IdentitePortail } from "@/lib/server/jetonApi";
+
+/**
+ * Connexion de démonstration (comptes fictifs) : n'existe QUE si
+ * AUTORISER_CONNEXION_DEMO=true et hors production. Voir lib/server/modeDemo.ts.
+ */
+const fournisseurDemo = modeDemoActif()
+  ? [
+      CredentialsProvider({
+        id: "demo",
+        name: "Démonstration",
+        credentials: { compte: { label: "Compte", type: "text" } },
+        async authorize(credentials) {
+          if (!modeDemoActif()) return null;
+          const c = compteDemo(credentials?.compte ?? "");
+          if (!c) return null;
+          return { id: c.id, name: `${c.prenom} ${c.nom}`, email: c.email, image: null };
+        },
+      }),
+    ]
+  : [];
 
 /** Enrichit le token avec les données Graph API (jobTitle, mobilePhone, department, manager) */
 async function fetchGraphProfile(accessToken: string): Promise<{
@@ -53,6 +76,44 @@ async function fetchGraphProfile(accessToken: string): Promise<{
   }
 }
 
+/**
+ * Collaborateurs directs (Microsoft 365 /me/directReports, permission User.ReadBasic.All déjà accordée)
+ * envoyés à l'API par CE serveur (canal "serveur"). Ne bloque jamais la connexion.
+ */
+async function synchroniserEquipeMicrosoft(accessToken: string, identite: IdentitePortail): Promise<void> {
+  try {
+    const collaborateurs: Array<{ id: string; nom: string; email: string; poste?: string; departement?: string }> = [];
+    let url: string | null =
+      "https://graph.microsoft.com/v1.0/me/directReports?$select=id,displayName,mail,userPrincipalName,jobTitle,department&$top=100";
+    for (let page = 0; url && page < 5; page++) {
+      const res: Response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (!res.ok) {
+        console.warn(`[NextAuth Graph API] /me/directReports indisponible (status ${res.status})`);
+        return;
+      }
+      const data = await res.json();
+      for (const r of data.value ?? []) {
+        if (r["@odata.type"] && r["@odata.type"] !== "#microsoft.graph.user") continue;
+        const email = r.mail || r.userPrincipalName;
+        if (!r.id || !email) continue;
+        collaborateurs.push({ id: r.id, nom: r.displayName || email, email, poste: r.jobTitle || undefined, departement: r.department || undefined });
+      }
+      url = data["@odata.nextLink"] ?? null;
+    }
+    if (collaborateurs.length === 0) return;
+
+    const res = await appelerApi({ ...identite, canal: "serveur" }, "/auth/sync-equipe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ collaborateurs }),
+    });
+    const bilan = await res.json().catch(() => null);
+    console.log(`[NextAuth] Équipe Microsoft synchronisée (status ${res.status}) :`, bilan);
+  } catch (e) {
+    console.error("[NextAuth] Synchronisation de l'équipe impossible :", e);
+  }
+}
+
 const authOptions: NextAuthOptions = {
   providers: [
     AzureADProvider({
@@ -82,9 +143,32 @@ const authOptions: NextAuthOptions = {
         };
       },
     }),
+    ...fournisseurDemo,
   ],
   callbacks: {
     async jwt({ token, user, account, profile }: any) {
+      // Session de démonstration : profil fictif, aucun appel à Microsoft Graph
+      if (token.demo || account?.provider === "demo") {
+        if (!modeDemoActif()) return {};
+        if (user) {
+          const c = COMPTES_DEMO.find((x) => x.id === user.id);
+          if (!c) return {};
+          const m = c.managerCle ? compteDemo(c.managerCle) : undefined;
+          token.demo = true;
+          token.oid = c.id;
+          token.name = `${c.prenom} ${c.nom}`;
+          token.email = c.email;
+          token.role = c.role;
+          token.jobTitle = c.poste;
+          token.department = c.departement;
+          token.mobilePhone = c.telephone;
+          token.manager = m
+            ? { id: m.id, displayName: `${m.prenom} ${m.nom}`, mail: m.email, jobTitle: m.poste }
+            : null;
+        }
+        return token;
+      }
+
       // 1. Sauvegarde des tokens de connexion OAuth
       if (account) {
         token.accessToken = account.access_token;
@@ -143,6 +227,17 @@ const authOptions: NextAuthOptions = {
         if (azureRoles.length === 0 || token.role === "SALARIE") {
           const detected = detectRoleFromPoste(token.jobTitle, token.email);
           token.role = detected.role;
+        }
+
+        // 3. À la connexion : l'équipe du responsable (Microsoft 365) est enregistrée en base,
+        //    pour qu'il la voie sans attendre que chaque collaborateur se connecte.
+        if (account?.access_token && token.oid) {
+          await synchroniserEquipeMicrosoft(account.access_token, {
+            sub: token.oid,
+            email: token.email,
+            name: token.name,
+            role: token.role,
+          });
         }
       }
 

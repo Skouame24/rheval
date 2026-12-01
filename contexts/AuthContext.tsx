@@ -17,8 +17,13 @@ interface AuthContextValue {
   role: Role | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** true quand le rôle a été confirmé par la base (ou repris d'une confirmation récente) */
+  roleVerifie: boolean;
   logout: () => void;
 }
+
+/** Rôle confirmé par la base pour un utilisateur (la base fait foi, pas le SSO) */
+const cleRoleBd = (id: string) => `agilly_role_bd_${id}`;
 
 // ─── Contexte ───────────────────────────────────────────────
 
@@ -33,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: session, status } = useSession();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [roleVerifie, setRoleVerifie] = useState(false);
 
   // Synchronisation dynamique avec la session Microsoft Entra ID
   useEffect(() => {
@@ -85,6 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (assignedRole === "SALARIE" || assignedRole === "N1") {
         assignedRole = detected.role;
       }
+      // Le rôle enregistré en base fait foi : il a pu être corrigé par la RH ou l'administration
+      const roleBd = typeof window !== "undefined" ? (localStorage.getItem(cleRoleBd(u.id)) as Role | null) : null;
+      if (roleBd) assignedRole = roleBd;
 
       const realUser: User = {
         id: u.id,
@@ -130,9 +139,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }),
         })
           .then(async (res) => {
-            if (cancelled) return;
             if (!res.ok) return;
             const resData = await res.json().catch(() => null);
+            if (resData?.user?.role) localStorage.setItem(cleRoleBd(realUser.id), resData.user.role);
+            if (cancelled) return;
             if (resData?.user) {
               const dbUser = resData.user;
               setUser((current) => {
@@ -151,7 +161,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               });
             }
           })
-          .catch((e) => console.warn("[AuthContext] sync-session non bloquant:", e));
+          .catch((e) => console.warn("[AuthContext] sync-session non bloquant:", e))
+          .finally(() => {
+            if (!cancelled) setRoleVerifie(true);
+          });
+      } else {
+        // Synchronisation récente : le rôle de la base est déjà repris ci-dessus
+        setRoleVerifie(true);
       }
 
       setIsLoading(false);
@@ -169,6 +185,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     localStorage.removeItem("agilly_user");
     for (const cle of CLES_OBSOLETES) localStorage.removeItem(cle);
+    for (const cle of Object.keys(localStorage)) {
+      if (cle.startsWith("agilly_role_bd_")) localStorage.removeItem(cle);
+    }
     setUser(null);
     try {
       await nextAuthSignOut({ redirect: false });
@@ -183,6 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: user?.role ?? null,
         isLoading,
         isAuthenticated: !!user,
+        roleVerifie,
         logout,
       }}
     >

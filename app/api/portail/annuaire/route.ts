@@ -11,6 +11,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { appelerApi, identiteDepuisSession } from "@/lib/server/jetonApi";
+import { COMPTES_DEMO, modeDemoActif } from "@/lib/server/modeDemo";
 
 interface GraphUser {
   id: string;
@@ -90,6 +91,30 @@ async function chargerAnniversaires(
 
 export async function GET(req: NextRequest) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+
+  // Session de démonstration : annuaire des comptes fictifs (pas de Microsoft Graph)
+  if (token?.demo && modeDemoActif()) {
+    const identiteDemo = identiteDepuisSession(token);
+    const anniversaires = identiteDemo ? await chargerAnniversaires(identiteDemo) : new Map();
+    const collaborateurs = COMPTES_DEMO.map((c) => {
+      const a = anniversaires.get(c.email.toLowerCase());
+      return {
+        id: c.id,
+        prenom: c.prenom,
+        nom: c.nom,
+        poste: c.poste,
+        direction: c.departement,
+        email: c.email,
+        telephone: c.telephone,
+        bureau: "Siège — Abidjan (démo)",
+        dateArrivee: "2022-01-03",
+        photoUrl: `/api/portail/photo/${c.id}`,
+        ...(a ? { anniversaire: a } : {}),
+      };
+    }).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    return NextResponse.json({ collaborateurs });
+  }
+
   const accessToken = token?.accessToken as string | undefined;
   if (!accessToken) {
     return NextResponse.json({ erreur: "NON_CONNECTE" }, { status: 401 });

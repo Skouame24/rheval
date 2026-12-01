@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { GardeAcces } from "./GardeAcces";
 import type { Role } from "@/types";
 import { useAuth } from "@/contexts/AuthContext";
 import { notificationsApi } from "@/lib/api";
@@ -86,7 +87,8 @@ export function AppShell({
         <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">
           {/* Fil d'Ariane pour ne jamais se perdre */}
           <Breadcrumbs />
-          {children}
+          {/* Une page absente du menu de l'utilisateur ne s'ouvre pas par son adresse */}
+          <GardeAcces>{children}</GardeAcces>
         </main>
       </div>
     </div>

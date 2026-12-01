@@ -96,7 +96,11 @@ function CarteAnniversaire() {
         setVisible(a.visible);
         setEtat("pret");
       })
-      .catch(() => setEtat("pret"));
+      .catch((e) => {
+        // On laisse saisir la date, mais on prévient : l'enregistrement dira si le serveur répond
+        setEtat("erreur");
+        setMessage(e instanceof Error ? `Lecture impossible : ${e.message}` : "Lecture impossible pour le moment.");
+      });
   }, []);
 
   const joursDispo = mois === "" ? 31 : JOURS_MAX[mois - 1];
