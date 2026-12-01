@@ -12,7 +12,7 @@ import { FicheEvaluationModal } from "@/features/evaluation/components/FicheEval
 import { ScaleIcon, CheckCircleIcon, EyeIcon, FileSpreadsheetIcon, ArrowPathIcon } from "@/components/ui/Icons";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
 import { client } from "@/lib/api/client";
-import { exportEvaluationToExcel } from "@/lib/utils/exportExcelEvaluation";
+import { exporterFicheExcel } from "@/lib/utils/exporterFiche";
 import type { EvaluationCycle } from "@/types";
 
 export default function RhEvaluationsPage() {
@@ -291,7 +291,7 @@ export default function RhEvaluationsPage() {
                     </button>
                     {(item.statut === "VALIDE" || item.statut === "CLOTURE" || item.statut === "CLOTUREE") && (
                       <button
-                        onClick={() => exportEvaluationToExcel(item)}
+                        onClick={() => exporterFicheExcel(item.id).catch((e) => console.error("[Export Excel] ", e))}
                         title="Télécharger la fiche Excel officielle"
                         style={{
                           padding: "10px 14px",

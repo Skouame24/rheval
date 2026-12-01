@@ -30,7 +30,7 @@ import { evaluationsApi } from "@/lib/api/evaluations.api";
 import { client } from "@/lib/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { detectRoleFromPoste, estPdgPoste } from "@/lib/utils/roleDetector";
-import { exportEvaluationToExcel } from "@/lib/utils/exportExcelEvaluation";
+import { exporterFicheExcel } from "@/lib/utils/exporterFiche";
 import type { EvaluationCycle, StatutEvaluation } from "@/types";
 
 const STATUTS_PHASE_OBJECTIFS = [
@@ -174,27 +174,7 @@ export default function EvaluationsEquipePage() {
   }, [phaseTab, fichesObjectifs, fichesEvaluations]);
 
   const handleExportSingle = (item: EvaluationCycle) => {
-    exportEvaluationToExcel({
-      salarie: {
-        nom: item.salarie?.nom || "Collaborateur",
-        prenom: item.salarie?.prenom || "",
-        matricule: (item.salarie as any)?.matricule || "N/A",
-        poste: item.salarie?.poste || "Collaborateur",
-        departement: (item.salarie as any)?.departement || "Direction",
-        direction: (item.salarie as any)?.direction || "Direction",
-        site: "Abidjan - AGILLY",
-      },
-      n1: {
-        nom: displayName,
-        poste: user?.poste || "Manager",
-      },
-      cycle: item.cycle,
-      statut: item.statut,
-      noteGlobale: item.noteGlobale,
-      objectifs: item.objectifs || [],
-      formations: (item as any)?.formations || [],
-      observationN1: (item as any)?.observations || "",
-    });
+    exporterFicheExcel(item.id).catch((e) => console.error("[Export Excel] ", e));
   };
 
   return (

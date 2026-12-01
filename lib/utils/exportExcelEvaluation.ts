@@ -162,11 +162,11 @@ export async function exportEvaluationToExcel(data: EvaluationExportData): Promi
 
   // Identité Salarié
   const prenomSalarie = data.salarie?.prenom || "";
-  const nomSalarie = data.salarie?.nom || "KOUAME";
+  const nomSalarie = data.salarie?.nom || "-";
   const fullNameSalarie = `${prenomSalarie ? prenomSalarie + " " : ""}${nomSalarie}`.trim();
-  const matricule = data.salarie?.matricule || "EMP-2026-001";
-  const poste = data.salarie?.poste || "Développeur Full-Stack";
-  const direction = data.salarie?.direction || data.salarie?.departement || "Executive";
+  const matricule = data.salarie?.matricule || "-";
+  const poste = data.salarie?.poste || "-";
+  const direction = data.salarie?.direction || data.salarie?.departement || "-";
   const site = data.salarie?.site || "-";
   const periode = data.cycle?.dateDebut && data.cycle?.dateFin
     ? `Du ${new Date(data.cycle.dateDebut).toLocaleDateString("fr-FR")} au ${new Date(data.cycle.dateFin).toLocaleDateString("fr-FR")}`
@@ -427,7 +427,7 @@ export async function exportEvaluationToExcel(data: EvaluationExportData): Promi
   styleRange(ws, sigN1Start, 1, sigN1End, 4, {
     border: thickBoxBorder,
     font: { name: FONT_FAMILY, size: 9.5, italic: true },
-    alignment: { vertical: "top", horizontal: "left" },
+    alignment: { vertical: "top", horizontal: "left", wrapText: true },
   });
   ws.getCell(sigN1Start, 1).value = data.observationN1 || "";
   for (let r = sigN1Start; r <= sigN1End; r++) {
@@ -449,7 +449,7 @@ export async function exportEvaluationToExcel(data: EvaluationExportData): Promi
   styleRange(ws, sigSalStart, 1, sigSalEnd, 4, {
     border: thickBoxBorder,
     font: { name: FONT_FAMILY, size: 9.5, italic: true },
-    alignment: { vertical: "top", horizontal: "left" },
+    alignment: { vertical: "top", horizontal: "left", wrapText: true },
   });
   ws.getCell(sigSalStart, 1).value = data.observationSalarie || "";
   for (let r = sigSalStart; r <= sigSalEnd; r++) {
@@ -458,7 +458,7 @@ export async function exportEvaluationToExcel(data: EvaluationExportData): Promi
 
   // ── GÉNÉRATION ET TÉLÉCHARGEMENT DU FICHIER .XLSX DANS LE NAVIGATEUR ──
   const cleanName = fullNameSalarie.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const fileName = `AGILLY_RHEVAL_${cleanName}_2026.xlsx`;
+  const fileName = `AGILLY_RHEVAL_${cleanName}${data.cycle?.annee ? `_${data.cycle.annee}` : ""}.xlsx`;
 
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], {

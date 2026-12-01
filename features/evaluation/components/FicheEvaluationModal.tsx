@@ -2269,35 +2269,11 @@ export function FicheEvaluationModal({
             {/* EXPORT EXCEL OFFICIEL (VISIBLE UNIQUEMENT LORSQUE LE DOSSIER EST CLÔTURÉ) */}
             {isFicheCloturee && (
               <button
-                onClick={() => {
-                  import("@/lib/utils/exportExcelEvaluation").then(({ exportEvaluationToExcel }) => {
-                    exportEvaluationToExcel({
-                      salarie: {
-                        nom: effectiveDossier?.nom || auth.user?.nom || "KOUAME",
-                        prenom: effectiveDossier?.prenom || auth.user?.prenom || "Ebenezer Samuel",
-                        poste: effectiveDossier?.poste || auth.user?.poste || "Collaborateur",
-                        direction: effectiveDossier?.direction || auth.user?.departement || "Direction",
-                        site: "Abidjan - AGILLY 1",
-                      },
-                      n1: {
-                        nom: auth.user?.n1?.nom || (effectiveDossier as any)?.n1 || "Manager N+1",
-                        poste: auth.user?.n1?.poste || "Responsable",
-                      },
-                      noteGlobale: noteAffichee,
-                      objectifs: objectifs.map((o) => ({
-                        intitule: o.intitule,
-                        ponderation: o.ponderation,
-                        noteSalarie: o.noteSalarie,
-                        noteN1: o.noteObtenue,
-                        noteN2: o.noteObtenue,
-                      })),
-                      formations: formations.map((f) => ({
-                        formation: f.intitule,
-                        delai: f.delai,
-                      })),
-                      observationN1: noteGlobaleN1 > 0 ? `Note N+1 : ${noteGlobaleN1.toFixed(2)}/20` : "",
-                    });
-                  });
+                onClick={async () => {
+                  const id = fetchedEval?.id || resolvedFicheId;
+                  if (!id) return;
+                  const { exporterFicheExcel } = await import("@/lib/utils/exporterFiche");
+                  await exporterFicheExcel(id).catch((e) => console.error("[Export Excel] ", e));
                 }}
                 style={{
                   padding: "8px 14px",

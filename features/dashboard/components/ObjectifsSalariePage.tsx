@@ -8,36 +8,15 @@ import { Card, CardHeader, Button, ObjectifsPageSkeleton } from "@/components/ui
 import { TargetIcon, ClockIcon, DownloadIcon, FileSpreadsheetIcon } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useCurrentEvaluation } from "@/lib/hooks/useEvaluation";
-import { useAuth } from "@/contexts/AuthContext";
-import { exportEvaluationToExcel } from "@/lib/utils/exportExcelEvaluation";
+import { exporterFicheExcel } from "@/lib/utils/exporterFiche";
 
 export function ObjectifsSalariePage() {
   const { evaluation, isLoading } = useCurrentEvaluation();
-  const { user } = useAuth();
   const objectifs = evaluation?.objectifs || [];
 
   const handleExportExcel = () => {
-    exportEvaluationToExcel({
-      salarie: {
-        nom: user?.nom || evaluation?.salarie?.nom || "",
-        prenom: user?.prenom || evaluation?.salarie?.prenom || "",
-        matricule: (user as any)?.matricule || "",
-        poste: user?.poste || evaluation?.salarie?.poste || "",
-        departement: user?.departement || (evaluation?.salarie as any)?.departement || "",
-        direction: (user as any)?.direction || "",
-        site: (user as any)?.site || "",
-      },
-      n1: {
-        nom: user?.n1?.nom || "",
-        poste: user?.n1?.poste || "",
-      },
-      cycle: evaluation?.cycle,
-      statut: evaluation?.statut,
-      noteGlobale: evaluation?.noteGlobale,
-      objectifs: evaluation?.objectifs || [],
-      formations: (evaluation as any)?.formations || [],
-      observationN1: (evaluation as any)?.observations || "",
-    });
+    if (!evaluation?.id) return;
+    exporterFicheExcel(evaluation.id).catch((e) => console.error("[Export Excel] ", e));
   };
 
   if (isLoading) {

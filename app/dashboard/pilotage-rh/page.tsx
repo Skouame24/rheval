@@ -23,7 +23,7 @@ import {
 import { evaluationsApi } from "@/lib/api/evaluations.api";
 import { rhApi, type RhDashboardStats } from "@/lib/api/rh.api";
 import { cyclesApi } from "@/lib/api/cycles.api";
-import { exportEvaluationToExcel } from "@/lib/utils/exportExcelEvaluation";
+import { exporterFicheExcel } from "@/lib/utils/exporterFiche";
 import { exportPointCampagneRHToExcel } from "@/lib/utils/exportPointCampagneRH";
 import type { EvaluationCycle, Cycle } from "@/types";
 
@@ -647,7 +647,7 @@ export default function RhDashboardPage() {
 
                       {(item.statut === "VALIDE" || item.statut === "CLOTURE" || item.statut === "CLOTUREE") && (
                         <button
-                          onClick={() => exportEvaluationToExcel(item)}
+                          onClick={() => exporterFicheExcel(item.id).catch((e) => console.error("[Export Excel] ", e))}
                           className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           title="Exporter au format Excel officiel Agilly"
                         >
