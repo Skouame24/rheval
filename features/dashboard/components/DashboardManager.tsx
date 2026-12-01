@@ -169,11 +169,15 @@ export function DashboardManager() {
     return Array.from(set).sort();
   }, [fiches]);
 
+  // Aucune campagne ouverte (confirmé par l'API) : rien n'est à fixer ni à noter.
+  // undefined = chargement en cours ; null = aucune campagne.
+  const sansCampagne = activeCycle === null;
+
   // Statistiques dynamiques réelles pour l'équipe directe ou toute l'entreprise (PDG)
   const stats = useMemo(() => {
     const total = activeDataset.length;
 
-    const aFixer = activeDataset.filter(({ fiche }) => {
+    const aFixer = sansCampagne ? 0 : activeDataset.filter(({ fiche }) => {
       if (!fiche) return true;
       return (
         fiche.statut === "FIXATION_OBJECTIFS" &&
@@ -220,16 +224,16 @@ export function DashboardManager() {
       },
       {
         label: "Objectifs à définir",
-        value: String(aFixer),
-        subValue: aFixer > 0 ? "Fixation requise" : "Tous définis",
+        value: sansCampagne ? "—" : String(aFixer),
+        subValue: sansCampagne ? "Dès l'ouverture de la campagne" : aFixer > 0 ? "Fixation requise" : "Tous définis",
         icon: <TargetIcon size={18} className="text-amber-600" />,
         color: "text-amber-600",
         bg: "bg-amber-50",
       },
       {
         label: isPdg ? "Évaluations en cours" : "Évaluations à réaliser",
-        value: String(aNoter),
-        subValue: aNoter > 0 ? "Entretiens & notations" : "À jour",
+        value: sansCampagne ? "—" : String(aNoter),
+        subValue: sansCampagne ? "Dès l'ouverture de la campagne" : aNoter > 0 ? "Entretiens & notations" : "À jour",
         icon: <PencilIcon size={18} className="text-purple-600" />,
         color: "text-purple-600",
         bg: "bg-purple-50",
@@ -243,7 +247,7 @@ export function DashboardManager() {
         bg: "bg-emerald-50",
       },
     ];
-  }, [activeDataset, isPdg, executiveView]);
+  }, [activeDataset, isPdg, executiveView, sansCampagne]);
 
   // Filtrage selon l'onglet actif, le département et la recherche
   const filteredReports = useMemo(() => {
@@ -268,6 +272,7 @@ export function DashboardManager() {
 
       // Filtre onglet
       if (filterTab === "A_FIXER") {
+        if (sansCampagne) return false;
         return (
           !fiche ||
           (fiche.statut === "FIXATION_OBJECTIFS" && (!fiche.objectifs || fiche.objectifs.length === 0))
@@ -299,7 +304,7 @@ export function DashboardManager() {
 
       return true;
     });
-  }, [activeDataset, filterTab, searchQuery, isPdg, executiveView, selectedDept]);
+  }, [activeDataset, filterTab, searchQuery, isPdg, executiveView, selectedDept, sansCampagne]);
 
   return (
     <div className="flex flex-col gap-6 pb-10 max-w-7xl mx-auto w-full font-sans">
@@ -593,7 +598,7 @@ export function DashboardManager() {
                     {isPdg && executiveView === "TOUTE_ENTREPRISE" ? "Collaborateur" : "Collaborateur direct"}
                   </th>
                   <th className="py-3 px-4">Département / Pôle</th>
-                  <th className="py-3 px-4">Cycle 2026</th>
+                  <th className="py-3 px-4">{activeCycle ? `Campagne ${activeCycle.annee}` : "Campagne"}</th>
                   <th className="py-3 px-4">Statut d'avancement</th>
                   {isPdg && executiveView === "TOUTE_ENTREPRISE" && (
                     <th className="py-3 px-4 text-center">Note / 20</th>
@@ -648,7 +653,7 @@ export function DashboardManager() {
 
                       {/* Cycle */}
                       <td className="py-3.5 px-4 text-slate-500">
-                        {fiche?.cycle?.libelle || activeCycle?.libelle || "Campagne 2026"}
+                        {fiche?.cycle?.libelle || activeCycle?.libelle || "—"}
                       </td>
 
                       {/* Statut d'avancement */}
@@ -657,7 +662,7 @@ export function DashboardManager() {
                           <EvaluationStatusBadge statut={fiche.statut} size="sm" />
                         ) : (
                           <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 uppercase">
-                            Non démarré
+                            {sansCampagne ? "En attente de la campagne" : "Non démarré"}
                           </span>
                         )}
                       </td>
@@ -776,6 +781,10 @@ export function DashboardManager() {
                             ) : isWaitingSalarieVisa ? (
                               <span className="px-3 py-1.5 text-xs font-semibold text-cyan-700 bg-cyan-50 border border-cyan-200 inline-flex items-center gap-1.5 cursor-not-allowed">
                                 ⏳ En attente visa salarié
+                              </span>
+                            ) : (!fiche || fiche.statut === "FIXATION_OBJECTIFS") && sansCampagne ? (
+                              <span className="px-3 py-1.5 text-xs font-semibold text-slate-500 bg-slate-50 border border-slate-200 inline-flex items-center gap-1.5 cursor-not-allowed">
+                                Campagne non ouverte
                               </span>
                             ) : (!fiche || fiche.statut === "FIXATION_OBJECTIFS") ? (
                               <Button
