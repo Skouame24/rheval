@@ -137,6 +137,9 @@ export interface DemandeRHItem {
   ordreDonneAId?: string;
   ordreDonneANom?: string;
   ordreDonneAEmail?: string;
+  ordreDonneAPoste?: string;
+  /** Numéro du titre officiel attribué par le serveur à l'édition */
+  numeroTitre?: string;
   typeDemande: TypeDemandeRH;
   libelleType: string;
   statut: StatutDemandeRH;
@@ -174,6 +177,10 @@ export interface DemandeRHItem {
   fraisRestauration?: number;
   fraisDeplacement?: number;
   forfaitIntervention?: number;
+  /** Commande d'intervention : à distance, sur site ou les deux */
+  modaliteIntervention?: "DISTANCE" | "SUR_SITE" | "MIXTE";
+  conditionsParticulieres?: string;
+  contratRattachement?: string;
 
   // Compteurs & Règles de gestion
   cycleRetoursCount: number; // Max 2 avant refus définitif

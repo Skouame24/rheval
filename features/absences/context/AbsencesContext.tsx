@@ -408,7 +408,39 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
     fraisRestauration: payload.fraisRestauration,
     fraisDeplacement: payload.fraisDeplacement,
     forfaitIntervention: payload.forfaitIntervention,
+    details: detailsMission(payload),
   });
+
+  /** Ce que reprennent l'ordre de mission et la commande d'intervention (enregistré par le serveur) */
+  const detailsMission = (payload: Partial<DemandeRHItem>): Record<string, unknown> | undefined => {
+    if (payload.typeDemande !== "MISSION_DEPLACEMENT" && payload.typeDemande !== "INTERVENTION_TERRAIN") {
+      return undefined;
+    }
+    return {
+      ordreDonneAId: payload.ordreDonneAId,
+      ordreDonneANom: payload.ordreDonneANom,
+      ordreDonneAEmail: payload.ordreDonneAEmail,
+      ordreDonneAPoste: payload.ordreDonneAPoste,
+      clientProjet: payload.clientProjet,
+      intituleIntervention: payload.intituleIntervention,
+      tarifInterventionJour: payload.tarifInterventionJour,
+      equipeIntervention: payload.equipeIntervention?.map((m) => ({
+        id: m.id,
+        nom: m.nom,
+        email: m.email,
+        poste: m.poste,
+        categorieFrais: m.categorieFrais,
+      })),
+      modaliteIntervention: payload.modaliteIntervention,
+      conditionsParticulieres: payload.conditionsParticulieres,
+      contratRattachement: payload.contratRattachement,
+      categorieFrais: payload.categorieFrais,
+      fraisHebergement: payload.fraisHebergement,
+      fraisRestauration: payload.fraisRestauration,
+      fraisDeplacement: payload.fraisDeplacement,
+      forfaitIntervention: payload.forfaitIntervention,
+    };
+  };
 
   // Création : uniquement si le serveur l'enregistre (aucune demande fictive en cas d'échec)
   const addDemande = async (payload: Partial<DemandeRHItem>): Promise<DemandeRHItem> => {

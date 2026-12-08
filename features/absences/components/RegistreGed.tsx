@@ -8,6 +8,8 @@
 
 "use client";
 
+import Image from "next/image";
+import { DocumentMission, estDocumentMission, STYLE_IMPRESSION } from "./DocumentMission";
 import React, { useState, useMemo } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
@@ -312,7 +314,7 @@ export function RegistreGedContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
           <div className="relative bg-white border border-slate-300 shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-8 text-xs flex flex-col gap-6">
             {/* Barre d'action supérieure */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+            <div className="sans-impression flex items-center justify-between pb-3 border-b border-slate-200">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Aperçu Officiel Conforme — Formulaire Original Agilly
               </span>
@@ -334,18 +336,18 @@ export function RegistreGedContent() {
               </div>
             </div>
 
-            {/* ── RENDU REPRODUISANT LE FORMULAIRE PAPIER/EXCEL OFFICIEL ── */}
-            <div className="border-2 border-slate-800 p-6 flex flex-col gap-5 bg-white text-slate-900 font-sans">
+            <style>{STYLE_IMPRESSION}</style>
+            {estDocumentMission(selectedBulletin) ? (
+              /* Ordre de mission / commande d'intervention : modèles officiels Agilly */
+              <DocumentMission demande={selectedBulletin} />
+            ) : (
+            /* ── RENDU REPRODUISANT LE FORMULAIRE PAPIER/EXCEL OFFICIEL ── */
+            <div className="zone-impression border-2 border-slate-800 p-6 flex flex-col gap-5 bg-white text-slate-900 font-sans">
               {/* Entête Fiche Officielle */}
               <div className="flex items-start justify-between pb-4 border-b-2 border-slate-800">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-[#F0822A] text-white font-extrabold text-2xl flex items-center justify-center">
-                    A
-                  </div>
+                  <Image src="/logo.png" alt="Agilly" width={86} height={60} />
                   <div>
-                    <h2 className="text-lg font-black tracking-tight text-slate-900">
-                      AGILLY SOLUTIONS
-                    </h2>
                     <p className="text-[10px] text-slate-500 uppercase font-semibold">
                       Direction des Ressources Humaines • Administration du Personnel
                     </p>
@@ -534,6 +536,7 @@ export function RegistreGedContent() {
                 </div>
               </div>
             </div>
+            )}
 
             {/* Pied du modal avec option d'archivage */}
             <div className="flex items-center justify-between pt-2">

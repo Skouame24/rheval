@@ -12,6 +12,7 @@
 
 "use client";
 
+import { DocumentMission, estDocumentMission, STYLE_IMPRESSION } from "./DocumentMission";
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -65,6 +66,8 @@ export function MesDemandesContent() {
 
   const [selectedDemande, setSelectedDemande] = useState<DemandeRHItem | null>(null);
   const [demandeToCancel, setDemandeToCancel] = useState<DemandeRHItem | null>(null);
+  // Ordre de mission / commande d'intervention ouvert(e) pour impression
+  const [documentOuvert, setDocumentOuvert] = useState<DemandeRHItem | null>(null);
 
   // Synchronisation avec les query params si on vient du dashboard
   useEffect(() => {
@@ -619,7 +622,21 @@ export function MesDemandesContent() {
                           )}
 
                           {isOwnRequest &&
-                            ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(dem.statut) && (
+                            ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(dem.statut) &&
+                            estDocumentMission(dem) && (
+                            <button
+                              type="button"
+                              onClick={() => setDocumentOuvert(dem)}
+                              className="px-2 py-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition-colors"
+                              title={dem.typeDemande === "INTERVENTION_TERRAIN" ? "Commande d'intervention" : "Ordre de mission"}
+                            >
+                              {dem.typeDemande === "INTERVENTION_TERRAIN" ? "Commande" : "Ordre de mission"}
+                            </button>
+                          )}
+
+                          {isOwnRequest &&
+                            ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(dem.statut) &&
+                            !estDocumentMission(dem) && (
                             <Link
                               href={
                                 univers === "MISSIONS"
@@ -728,6 +745,37 @@ export function MesDemandesContent() {
       )}
 
       {/* ── TIROIR D'INSPECTION AVEC LE STEPPER COMPLET ── */}
+      {documentOuvert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-slate-50 border border-slate-300 shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 flex flex-col gap-4">
+            <style>{STYLE_IMPRESSION}</style>
+            <div className="sans-impression flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                {documentOuvert.typeDemande === "INTERVENTION_TERRAIN" ? "Commande d'intervention" : "Ordre de mission"}
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-300"
+                >
+                  Imprimer / Exporter PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocumentOuvert(null)}
+                  className="text-slate-400 hover:text-slate-800 text-base font-bold"
+                  aria-label="Fermer"
+                >
+                  &times;
+                </button>
+              </div>
+            </div>
+            <DocumentMission demande={documentOuvert} />
+          </div>
+        </div>
+      )}
+
       {selectedDemande && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div

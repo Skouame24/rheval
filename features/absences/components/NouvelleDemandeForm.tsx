@@ -405,6 +405,10 @@ export function NouvelleDemandeForm() {
   const [clientProjet, setClientProjet] = useState("");
   const [intituleIntervention, setIntituleIntervention] = useState("");
   const [tarifInterventionJour, setTarifInterventionJour] = useState("75000");
+  // Commande d'intervention (modèle Agilly) : modalité, conditions particulières, contrat de rattachement
+  const [modaliteIntervention, setModaliteIntervention] = useState<"DISTANCE" | "SUR_SITE" | "MIXTE">("SUR_SITE");
+  const [conditionsParticulieres, setConditionsParticulieres] = useState("");
+  const [contratRattachement, setContratRattachement] = useState("");
   const [fraisDeplacementIntervention, setFraisDeplacementIntervention] = useState("0");
   const [forfaitSpecialInterventionActif, setForfaitSpecialInterventionActif] = useState(false);
   const [forfaitSpecialIntervention, setForfaitSpecialIntervention] = useState("10000");
@@ -432,6 +436,12 @@ export function NouvelleDemandeForm() {
     setEstDemiJourneeDebut(!!demandeACorriger.estDemiJourneeDebut);
     setEstDemiJourneeFin(!!demandeACorriger.estDemiJourneeFin);
     setMotif(demandeACorriger.motif || "");
+    setClientProjet(demandeACorriger.clientProjet || "");
+    setIntituleIntervention(demandeACorriger.intituleIntervention || "");
+    if (demandeACorriger.tarifInterventionJour) setTarifInterventionJour(String(demandeACorriger.tarifInterventionJour));
+    if (demandeACorriger.modaliteIntervention) setModaliteIntervention(demandeACorriger.modaliteIntervention);
+    setConditionsParticulieres(demandeACorriger.conditionsParticulieres || "");
+    setContratRattachement(demandeACorriger.contratRattachement || "");
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -711,6 +721,15 @@ export function NouvelleDemandeForm() {
         fraisDeplacement: isIntervention ? fraisIntervention.deplacement : missionFrais.deplacement,
         forfaitIntervention: isIntervention ? fraisIntervention.forfait || undefined : undefined,
         ordreDonneAId: motifActif.famille === "MISSIONS" && !isIntervention ? collaborateurMissionId : undefined,
+        ordreDonneANom:
+          motifActif.famille === "MISSIONS" && !isIntervention && collaborateurMission
+            ? `${collaborateurMission.prenom} ${collaborateurMission.nom}`.trim()
+            : undefined,
+        ordreDonneAEmail: motifActif.famille === "MISSIONS" && !isIntervention ? collaborateurMission?.email : undefined,
+        ordreDonneAPoste: motifActif.famille === "MISSIONS" && !isIntervention ? collaborateurMission?.poste : undefined,
+        modaliteIntervention: isIntervention ? modaliteIntervention : undefined,
+        conditionsParticulieres: isIntervention ? conditionsParticulieres.trim() || undefined : undefined,
+        contratRattachement: isIntervention ? contratRattachement.trim() || undefined : undefined,
       };
 
       if (demandeACorriger) {
@@ -1115,6 +1134,21 @@ export function NouvelleDemandeForm() {
                   />
                 </div>
                 <div>
+                  <label htmlFor="intervention-modalite" className="block text-slate-700 font-semibold mb-1">
+                    Modalité de la prestation *
+                  </label>
+                  <select
+                    id="intervention-modalite"
+                    value={modaliteIntervention}
+                    onChange={(event) => setModaliteIntervention(event.target.value as "DISTANCE" | "SUR_SITE" | "MIXTE")}
+                    className="w-full h-10 px-3 text-xs text-slate-900 bg-white border border-slate-300"
+                  >
+                    <option value="SUR_SITE">Sur site</option>
+                    <option value="DISTANCE">À distance</option>
+                    <option value="MIXTE">À distance et sur site</option>
+                  </select>
+                </div>
+                <div>
                   <label htmlFor="intervention-ville" className="block text-slate-700 font-semibold mb-1">
                     Lieu / Ville de l&apos;intervention *
                   </label>
@@ -1179,6 +1213,34 @@ export function NouvelleDemandeForm() {
                   placeholder="Décrivez les travaux ou opérations à réaliser sur le site."
                   className="w-full bg-white border border-slate-300 p-2.5 text-slate-900 text-xs"
                 />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="intervention-conditions" className="block text-slate-700 font-semibold mb-1">
+                      Conditions particulières
+                    </label>
+                    <input
+                      id="intervention-conditions"
+                      type="text"
+                      value={conditionsParticulieres}
+                      onChange={(event) => setConditionsParticulieres(event.target.value)}
+                      placeholder="Néant"
+                      className="w-full bg-white border border-slate-300 p-2 text-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="intervention-contrat" className="block text-slate-700 font-semibold mb-1">
+                      Contrat de rattachement
+                    </label>
+                    <input
+                      id="intervention-contrat"
+                      type="text"
+                      value={contratRattachement}
+                      onChange={(event) => setContratRattachement(event.target.value)}
+                      placeholder="Néant"
+                      className="w-full bg-white border border-slate-300 p-2 text-slate-900 text-xs"
+                    />
+                  </div>
+                </div>
               </section>
 
               <section className="flex flex-col gap-3">

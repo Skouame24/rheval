@@ -36,6 +36,8 @@ export interface CreateDemandeInput {
   fraisRestauration?: number;
   fraisDeplacement?: number;
   forfaitIntervention?: number;
+  /** Repris sur l'ordre de mission / la commande d'intervention (enregistré tel quel) */
+  details?: Record<string, unknown>;
 }
 
 export interface DecisionValidationInput {
@@ -192,13 +194,19 @@ export function transformBackendDemande(b: any): DemandeRHItem {
 
   const combinedHist = histFromValidations.length > 0 ? histFromValidations : histFromLogs;
 
+  // Détails d'ordre de mission / de commande d'intervention enregistrés par le serveur
+  const det: Record<string, any> =
+    b.detailsMission && typeof b.detailsMission === "object" ? b.detailsMission : {};
+
   return {
     id: b.id,
     codeReference: b.numeroDemande || `DEM-${b.id.substring(0, 8)}`,
-    numeroOrdreMission: b.numeroOrdreMission || undefined,
-    ordreDonneAId: b.ordreDonneAId || undefined,
-    ordreDonneANom: b.ordreDonneANom || undefined,
-    ordreDonneAEmail: b.ordreDonneAEmail || undefined,
+    numeroOrdreMission: b.numeroTitre || b.numeroOrdreMission || undefined,
+    numeroTitre: b.numeroTitre || undefined,
+    ordreDonneAId: det.ordreDonneAId || b.ordreDonneAId || undefined,
+    ordreDonneANom: det.ordreDonneANom || b.ordreDonneANom || undefined,
+    ordreDonneAEmail: det.ordreDonneAEmail || b.ordreDonneAEmail || undefined,
+    ordreDonneAPoste: det.ordreDonneAPoste || undefined,
     typeDemande: mapBackendTypeToFrontend(typeCode),
     libelleType: libelleType,
     statut: mapBackendStatutToFrontend(b.statut),
@@ -212,7 +220,7 @@ export function transformBackendDemande(b: any): DemandeRHItem {
       poste: b.salariePoste || "Collaborateur Agilly",
       departement: b.salarieDirection || "Direction Générale",
       service: b.salarieDirection || "Direction Générale",
-      telephone: "+225 07 00 00 00 00",
+      telephone: "",
     },
     dateDebut: b.dateDebut ? new Date(b.dateDebut).toISOString().split("T")[0] : "",
     dateFin: b.dateFin ? new Date(b.dateFin).toISOString().split("T")[0] : "",
@@ -225,19 +233,20 @@ export function transformBackendDemande(b: any): DemandeRHItem {
     destination: b.destination || undefined,
     moyenTransport: b.moyenTransport || undefined,
     fraisPrevisionnels: b.fraisEstimes != null ? Number(b.fraisEstimes) : undefined,
-    categorieFrais: b.categorieFrais || undefined,
-    fraisHebergement: b.fraisHebergement != null ? Number(b.fraisHebergement) : undefined,
-    fraisRestauration: b.fraisRestauration != null ? Number(b.fraisRestauration) : undefined,
-    fraisDeplacement: b.fraisDeplacement != null ? Number(b.fraisDeplacement) : undefined,
-    forfaitIntervention: b.forfaitIntervention != null ? Number(b.forfaitIntervention) : undefined,
-    clientProjet: b.clientProjet || undefined,
-    intituleIntervention: b.intituleIntervention || undefined,
-    tarifInterventionJour: b.tarifInterventionJour
-      ? Number(b.tarifInterventionJour)
-      : undefined,
-    equipeIntervention: b.equipeIntervention
-      ? (JSON.parse(b.equipeIntervention) as DemandeRHItem["equipeIntervention"])
+    categorieFrais: det.categorieFrais || b.categorieFrais || undefined,
+    fraisHebergement: det.fraisHebergement != null ? Number(det.fraisHebergement) : undefined,
+    fraisRestauration: det.fraisRestauration != null ? Number(det.fraisRestauration) : undefined,
+    fraisDeplacement: det.fraisDeplacement != null ? Number(det.fraisDeplacement) : undefined,
+    forfaitIntervention: det.forfaitIntervention != null ? Number(det.forfaitIntervention) : undefined,
+    clientProjet: det.clientProjet || undefined,
+    intituleIntervention: det.intituleIntervention || undefined,
+    tarifInterventionJour: det.tarifInterventionJour != null ? Number(det.tarifInterventionJour) : undefined,
+    equipeIntervention: Array.isArray(det.equipeIntervention)
+      ? (det.equipeIntervention as DemandeRHItem["equipeIntervention"])
       : [],
+    modaliteIntervention: det.modaliteIntervention || undefined,
+    conditionsParticulieres: det.conditionsParticulieres || undefined,
+    contratRattachement: det.contratRattachement || undefined,
     cycleRetoursCount: b.cycleRejetCount || 0,
     piecesJointes: (b.piecesJointes || []).map((pj: any) => ({
       id: pj.id,
