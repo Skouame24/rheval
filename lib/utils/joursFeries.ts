@@ -3,8 +3,9 @@
 // Jours fériés de Côte d'Ivoire, calculés pour n'importe quelle année.
 // Même règle que l'API (rhevalback/src/modules/demandes-rh/utils/date-calcul.util.ts) :
 // le décompte affiché au salarié est celui que le serveur appliquera.
-// Les fêtes musulmanes (Aïd el-Fitr, Tabaski, Maouloud…) suivent le calendrier
-// lunaire et sont fixées chaque année par décret : elles ne sont pas calculées ici.
+// Les fêtes musulmanes (Aïd el-Fitr, Tabaski, Maouloud…), fixées chaque année par
+// décret, sont saisies par la RH : chargées depuis l'API (hook useFeriesSaisis),
+// elles sont enregistrées ici et reconnues par jourFerie / estJourOuvre.
 // ============================================================
 
 const FIXES: Array<[string, string]> = [
@@ -60,9 +61,25 @@ export function joursFeriesDeLAnnee(annee: number): Map<string, string> {
   return feries;
 }
 
-/** Libellé du jour férié, ou null */
+/** Jours fériés saisis par la RH, chargés depuis l'API (« AAAA-MM-JJ » → libellé) */
+const saisis = new Map<string, string>();
+const anneesChargees = new Set<number>();
+
+/** Enregistre les jours saisis par la RH pour une année (remplace ceux déjà connus pour cette année) */
+export function enregistrerFeriesSaisis(annee: number, jours: Array<{ date: string; libelle: string }>): void {
+  for (const cle of [...saisis.keys()]) if (cle.startsWith(`${annee}-`)) saisis.delete(cle);
+  for (const j of jours) saisis.set(j.date, j.libelle);
+  anneesChargees.add(annee);
+}
+
+export function feriesSaisisCharges(annee: number): boolean {
+  return anneesChargees.has(annee);
+}
+
+/** Libellé du jour férié (calculé ou saisi par la RH), ou null */
 export function jourFerie(d: Date): string | null {
-  return joursFeriesDeLAnnee(d.getFullYear()).get(cleDate(d)) ?? null;
+  const cle = cleDate(d);
+  return joursFeriesDeLAnnee(d.getFullYear()).get(cle) ?? saisis.get(cle) ?? null;
 }
 
 /** Jour ouvré : ni samedi, ni dimanche, ni jour férié */

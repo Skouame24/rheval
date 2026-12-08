@@ -8,6 +8,7 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
 import { cleDate, jourFerie } from "@/lib/utils/joursFeries";
+import { useFeriesSaisis } from "@/features/absences/hooks/useFeriesSaisis";
 
 // Jours fériés : calculés pour l'année affichée (même règle que le décompte du serveur)
 const ferieDe = (dateStr: string): string | null => {
@@ -87,6 +88,8 @@ export function AbsencesPlanning({ mode }: { mode: "CONGES" | "MISSIONS" }) {
   const now = new Date();
   const [currentYear, setCurrentYear] = useState(now.getFullYear());
   const [currentMonth, setCurrentMonth] = useState(now.getMonth());
+  // Jours fériés saisis par la RH pour l'année affichée (la grille, calculée au rendu, se met à jour)
+  useFeriesSaisis([currentYear]);
   const [selectedNature, setSelectedNature] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"MONTH" | "TIMELINE">("MONTH");
   const [activeDayDetail, setActiveDayDetail] = useState<{ dateStr: string; events: AbsenceCalendarEvent[]; ferie?: string } | null>(null);

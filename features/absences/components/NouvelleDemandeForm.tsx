@@ -26,6 +26,7 @@ import {
 } from "@/lib/api/missions.api";
 import { employeesApi, demandesApi, mapFrontendTypeToBackend } from "@/lib/api";
 import { estJourOuvre } from "@/lib/utils/joursFeries";
+import { useFeriesSaisis } from "@/features/absences/hooks/useFeriesSaisis";
 import { useAuth } from "@/contexts/AuthContext";
 import type { TypeDemandeConfig } from "@/types/absences.types";
 import type { User } from "@/types";
@@ -479,6 +480,8 @@ export function NouvelleDemandeForm() {
   }, [heureDebut, heureFin, motifActif.isSortieHeures]);
 
   // Calcul dynamique jours calendaires et jours ouvrés
+  // Jours fériés saisis par la RH sur les années de la période : le décompte est refait à leur arrivée
+  const versionFeries = useFeriesSaisis([Number(dateDebut.slice(0, 4)), Number(dateFin.slice(0, 4))]);
   const { joursOuvres, joursCalendaires } = useMemo(() => {
     if (motifActif.isSortieHeures) {
       return { joursOuvres: 0.5, joursCalendaires: 1 };
@@ -508,7 +511,9 @@ export function NouvelleDemandeForm() {
     if (estDemiJourneeFin) countOuvres = Math.max(0.5, countOuvres - 0.5);
 
     return { joursOuvres: countOuvres, joursCalendaires: countCal };
-  }, [dateDebut, dateFin, estDemiJourneeDebut, estDemiJourneeFin, motifActif.isSortieHeures]);
+    // versionFeries : recalcul quand les jours fériés saisis par la RH sont chargés
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateDebut, dateFin, estDemiJourneeDebut, estDemiJourneeFin, motifActif.isSortieHeures, versionFeries]);
 
   // Vérification dynamique du solde pour le congé annuel
   const soldeRestantApres = useMemo(() => {
