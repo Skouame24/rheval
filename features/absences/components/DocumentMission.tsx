@@ -13,8 +13,8 @@ import Image from "next/image";
 import type { DemandeRHItem } from "@/types/absences.types";
 
 /** Coordonnées reprises des modèles officiels Agilly */
-const ADRESSE_ENTETE = ["22 rue des Carrossiers", "Treichville – Zone 3", "Abidjan", "Côte d’Ivoire"];
-const MENTIONS_LEGALES =
+export const ADRESSE_ENTETE = ["22 rue des Carrossiers", "Treichville – Zone 3", "Abidjan", "Côte d’Ivoire"];
+export const MENTIONS_LEGALES =
   "22 rue des Carrossiers, Zone 3 Treichville, Abidjan — SARL au capital de 1 000 000 FCFA — RCCM CI-ABJ-2018-B-13515";
 
 type Langue = "FR" | "EN";

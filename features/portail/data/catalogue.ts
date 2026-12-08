@@ -50,6 +50,8 @@ export const DEPARTEMENTS: Departement[] = [
  * activé tant que la mise en service n'est pas décidée.
  */
 const ABSENCES_ACTIVES = process.env.NEXT_PUBLIC_ACTIVER_ABSENCES === "true";
+/** Pièces de caisse : même principe (NEXT_PUBLIC_ACTIVER_CAISSE=true là où l'application est ouverte) */
+const CAISSE_ACTIVE = process.env.NEXT_PUBLIC_ACTIVER_CAISSE === "true";
 
 export const APPLICATIONS: PortailApp[] = [
   {
@@ -85,7 +87,8 @@ export const APPLICATIONS: PortailApp[] = [
     description: "Avances et dépenses de caisse, circuit de validation DFC et archivage.",
     departement: "FINANCE",
     icon: "caisse",
-    statut: "BIENTOT",
+    href: "/caisse",
+    statut: CAISSE_ACTIVE ? "DISPONIBLE" : "BIENTOT",
   },
   {
     id: "missions",

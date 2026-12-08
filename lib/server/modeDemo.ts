@@ -25,6 +25,8 @@ export interface CompteDemo {
   matricule: string;
   telephone: string;
   anniversaire: [number, number];
+  /** Rôles de l'application Pièces de caisse (DFC, TRESORIER…) */
+  rolesCaisse?: string[];
 }
 
 /** Adresses de PRODUCTION : une instance qui les utilise n'est jamais en démo */

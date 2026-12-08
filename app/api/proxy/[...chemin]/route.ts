@@ -39,6 +39,9 @@ async function relayer(req: NextRequest): Promise<Response> {
     const valeur = req.headers.get(nom);
     if (valeur) entetes.set(nom, valeur);
   }
+  // Adresse du poste, pour les journaux d'audit (information, jamais une identité)
+  const adresse = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip");
+  if (adresse) entetes.set("x-forwarded-for", adresse.split(",")[0].trim().slice(0, 64));
 
   const avecCorps = !["GET", "HEAD"].includes(req.method);
   let reponse: Response;

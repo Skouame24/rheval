@@ -14,4 +14,8 @@ export const COMPTES_DEMO = [
   { cle: "drh", libelle: "DRH — Mariam TOURÉ" },
   { cle: "dg", libelle: "Directeur Général — Paul-Henri N'GUESSAN" },
   { cle: "admin", libelle: "Administrateur — Ibrahim SANGARÉ" },
+  { cle: "dfc", libelle: "DFC — Awa BAKAYOKO" },
+  { cle: "tresorier", libelle: "Trésorier — Jean-Marc KOUASSI" },
+  { cle: "caissier", libelle: "Caissière — Salimata OUATTARA" },
+  { cle: "comptable", libelle: "Comptable — Hervé YAPI" },
 ] as const;

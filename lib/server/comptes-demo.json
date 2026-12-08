@@ -14,7 +14,10 @@
       "managerCle": null,
       "matricule": "DEMO-001",
       "telephone": "+225 07 00 00 00 01",
-      "anniversaire": [14, 3]
+      "anniversaire": [
+        14,
+        3
+      ]
     },
     {
       "cle": "drh",
@@ -29,7 +32,10 @@
       "managerCle": "dg",
       "matricule": "DEMO-002",
       "telephone": "+225 07 00 00 00 02",
-      "anniversaire": [2, 12]
+      "anniversaire": [
+        2,
+        12
+      ]
     },
     {
       "cle": "rh",
@@ -44,7 +50,10 @@
       "managerCle": "drh",
       "matricule": "DEMO-003",
       "telephone": "+225 07 00 00 00 03",
-      "anniversaire": [21, 7]
+      "anniversaire": [
+        21,
+        7
+      ]
     },
     {
       "cle": "directeur",
@@ -59,7 +68,10 @@
       "managerCle": "dg",
       "matricule": "DEMO-004",
       "telephone": "+225 07 00 00 00 04",
-      "anniversaire": [9, 5]
+      "anniversaire": [
+        9,
+        5
+      ]
     },
     {
       "cle": "responsable",
@@ -74,7 +86,10 @@
       "managerCle": "directeur",
       "matricule": "DEMO-005",
       "telephone": "+225 07 00 00 00 05",
-      "anniversaire": [30, 11]
+      "anniversaire": [
+        30,
+        11
+      ]
     },
     {
       "cle": "salarie",
@@ -89,7 +104,10 @@
       "managerCle": "responsable",
       "matricule": "DEMO-006",
       "telephone": "+225 07 00 00 00 06",
-      "anniversaire": [4, 12]
+      "anniversaire": [
+        4,
+        12
+      ]
     },
     {
       "cle": "salarie2",
@@ -104,7 +122,10 @@
       "managerCle": "responsable",
       "matricule": "DEMO-007",
       "telephone": "+225 07 00 00 00 07",
-      "anniversaire": [17, 8]
+      "anniversaire": [
+        17,
+        8
+      ]
     },
     {
       "cle": "admin",
@@ -119,7 +140,94 @@
       "managerCle": "dg",
       "matricule": "DEMO-008",
       "telephone": "+225 07 00 00 00 08",
-      "anniversaire": [11, 10]
+      "anniversaire": [
+        11,
+        10
+      ]
+    },
+    {
+      "cle": "dfc",
+      "id": "demo-0009-dfc",
+      "prenom": "Awa",
+      "nom": "BAKAYOKO",
+      "email": "awa.bakayoko@demo.agilly.local",
+      "poste": "Directrice Financière et Comptable",
+      "departement": "Direction Financière et Comptable",
+      "role": "SALARIE",
+      "isCodir": true,
+      "managerCle": "dg",
+      "matricule": "DEMO-009",
+      "telephone": "+225 07 00 00 00 09",
+      "anniversaire": [
+        9,
+        5
+      ],
+      "rolesCaisse": [
+        "DFC"
+      ]
+    },
+    {
+      "cle": "tresorier",
+      "id": "demo-0010-tresorier",
+      "prenom": "Jean-Marc",
+      "nom": "KOUASSI",
+      "email": "jean-marc.kouassi@demo.agilly.local",
+      "poste": "Trésorier",
+      "departement": "Direction Financière et Comptable",
+      "role": "SALARIE",
+      "isCodir": false,
+      "managerCle": "dfc",
+      "matricule": "DEMO-010",
+      "telephone": "+225 07 00 00 00 10",
+      "anniversaire": [
+        23,
+        1
+      ],
+      "rolesCaisse": [
+        "TRESORIER"
+      ]
+    },
+    {
+      "cle": "caissier",
+      "id": "demo-0011-caissier",
+      "prenom": "Salimata",
+      "nom": "OUATTARA",
+      "email": "salimata.ouattara@demo.agilly.local",
+      "poste": "Caissière",
+      "departement": "Direction Financière et Comptable",
+      "role": "SALARIE",
+      "isCodir": false,
+      "managerCle": "tresorier",
+      "matricule": "DEMO-011",
+      "telephone": "+225 07 00 00 00 11",
+      "anniversaire": [
+        30,
+        6
+      ],
+      "rolesCaisse": [
+        "CAISSIER"
+      ]
+    },
+    {
+      "cle": "comptable",
+      "id": "demo-0012-comptable",
+      "prenom": "Hervé",
+      "nom": "YAPI",
+      "email": "herve.yapi@demo.agilly.local",
+      "poste": "Comptable",
+      "departement": "Direction Financière et Comptable",
+      "role": "SALARIE",
+      "isCodir": false,
+      "managerCle": "dfc",
+      "matricule": "DEMO-012",
+      "telephone": "+225 07 00 00 00 12",
+      "anniversaire": [
+        5,
+        11
+      ],
+      "rolesCaisse": [
+        "COMPTABLE"
+      ]
     }
   ]
 }

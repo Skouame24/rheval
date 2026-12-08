@@ -1,0 +1,283 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { caisseApi, type Caisse, type DetailDemandeCaisse } from "@/lib/api/caisse.api";
+import { toast } from "@/lib/ui/toast";
+import { signalerMajCaisse } from "@/features/caisse/CaisseContext";
+import { BadgeStatut, Bouton, Carte, Chargement, SuiviCircuit, TitrePage } from "@/features/caisse/components/Elements";
+import { PieceCaisse } from "@/features/caisse/components/PieceCaisse";
+import { LIBELLE_ROLE, LIBELLE_TYPE, dateFr, fcfa } from "@/features/caisse/utils";
+
+const champ = "w-full border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#F0822A]";
+
+export default function DetailDemandeCaissePage() {
+  const { id } = useParams<{ id: string }>();
+  const [d, setD] = useState<DetailDemandeCaisse | null>(null);
+  const [introuvable, setIntrouvable] = useState(false);
+  const [occupe, setOccupe] = useState(false);
+  const [motifRefus, setMotifRefus] = useState("");
+  const [refusOuvert, setRefusOuvert] = useState(false);
+  const [caisses, setCaisses] = useState<Caisse[]>([]);
+  const [caisseId, setCaisseId] = useState("");
+  const [beneficiaire, setBeneficiaire] = useState("");
+  const [compte, setCompte] = useState("");
+  const [edition, setEdition] = useState<{ montant: string; motif: string; beneficiaire: string } | null>(null);
+  const [voirPiece, setVoirPiece] = useState(false);
+
+  const charger = useCallback(async () => {
+    try {
+      setD(await caisseApi.detail(id));
+    } catch (e) {
+      setIntrouvable(true);
+      toast.depuisErreur(e, "La demande n'a pas pu être chargée.");
+    }
+  }, [id]);
+
+  useEffect(() => {
+    charger();
+  }, [charger]);
+
+  useEffect(() => {
+    if (d?.actions.includes("decaisser") && caisses.length === 0) {
+      caisseApi.caisses().then((c) => {
+        const actives = c.filter((x) => x.actif);
+        setCaisses(actives);
+        setCaisseId(actives[0]?.id ?? "");
+      }).catch(() => undefined);
+      setBeneficiaire(d.beneficiaire || d.demandeurNom || "");
+    }
+  }, [d, caisses.length]);
+
+  const agir = async (fn: () => Promise<DetailDemandeCaisse | unknown>, succes: string, echec: string) => {
+    setOccupe(true);
+    try {
+      const r = await fn();
+      if (r && typeof r === "object" && "actions" in (r as object)) setD(r as DetailDemandeCaisse);
+      else await charger();
+      toast.succes(succes);
+      signalerMajCaisse();
+      return true;
+    } catch (e) {
+      toast.depuisErreur(e, echec);
+      return false;
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  if (introuvable) return <p className="text-sm text-slate-600">Cette demande est introuvable ou ne vous est pas accessible.</p>;
+  if (!d) return <Chargement />;
+
+  const a = (x: string) => d.actions.includes(x);
+  const justificatifs = d.fichiers.filter((f) => f.nature === "JUSTIFICATIF");
+  const bon = d.fichiers.find((f) => f.nature === "BON");
+  const dernierRefus = [...d.validations].reverse().find((v) => v.decision === "NON");
+
+  return (
+    <div>
+      <TitrePage
+        titre={`${LIBELLE_TYPE[d.type]} · ${d.reference}`}
+        sousTitre={`Saisie par ${d.demandeurNom ?? "—"} le ${dateFr(d.createdAt)}`}
+        action={<BadgeStatut statut={d.statut} />}
+      />
+
+      {d.statut === "RETOURNEE" && dernierRefus && (
+        <div className="mb-4 border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+          <p className="font-bold">Retournée par {LIBELLE_ROLE[dernierRefus.role] ?? dernierRefus.role} ({dernierRefus.valideurNom ?? "—"})</p>
+          <p className="mt-1">Motif : {dernierRefus.motif}</p>
+          <p className="mt-1 text-xs">Corrigez la demande si besoin, puis soumettez-la de nouveau.</p>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 flex flex-col gap-4">
+          {/* ── Actions permises (calculées par l'API) ── */}
+          {d.actions.some((x) => x !== "imprimerPiece") && (
+            <Carte titre="Votre action">
+              <div className="flex flex-col gap-3">
+                {a("decider") && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm">
+                      Votre décision est attendue en tant que <span className="font-bold">{LIBELLE_ROLE[d.etape?.role ?? ""]}</span>.{" "}
+                      {d.circuit?.regleRefus === "RETOUR_DEMANDEUR"
+                        ? "Un refus renvoie la demande au demandeur."
+                        : "Un refus renvoie la demande à l'étape de validation précédente."}
+                    </p>
+                    {refusOuvert ? (
+                      <div className="flex flex-col gap-2">
+                        <textarea className={`${champ} min-h-20`} placeholder="Motif du refus (obligatoire)" value={motifRefus} onChange={(e) => setMotifRefus(e.target.value)} />
+                        <div className="flex gap-2">
+                          <Bouton variante="danger" disabled={occupe || motifRefus.trim().length < 5}
+                            onClick={async () => { if (await agir(() => caisseApi.decider(d.id, "NON", motifRefus.trim()), "Refus enregistré.", "Le refus n'a pas pu être enregistré.")) { setRefusOuvert(false); setMotifRefus(""); } }}>
+                            Confirmer le refus
+                          </Bouton>
+                          <Bouton variante="secondaire" onClick={() => setRefusOuvert(false)}>Annuler</Bouton>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.decider(d.id, "OK"), "Demande validée.", "La validation n'a pas pu être enregistrée.")}>Valider</Bouton>
+                        <Bouton variante="danger" disabled={occupe} onClick={() => setRefusOuvert(true)}>Refuser</Bouton>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {a("editerPiece") && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-sm flex-1">La demande est approuvée. Éditez la pièce de caisse : un numéro unique lui est attribué.</p>
+                    <Bouton disabled={occupe} onClick={async () => { if (await agir(() => caisseApi.editerPiece(d.id), "Pièce de caisse éditée.", "La pièce n'a pas pu être éditée.")) setVoirPiece(true); }}>Éditer la pièce</Bouton>
+                  </div>
+                )}
+
+                {a("decaisser") && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm">Remise physique de <span className="font-bold">{fcfa(d.montant)}</span> contre signature du bon de caisse. Le solde est vérifié avant le débit.</p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      <select className={champ} value={caisseId} onChange={(e) => setCaisseId(e.target.value)}>
+                        {caisses.length === 0 && <option value="">Aucune caisse active</option>}
+                        {caisses.map((c) => <option key={c.id} value={c.id}>{c.libelle} · solde {fcfa(c.solde)}</option>)}
+                      </select>
+                      <input className={champ} placeholder="Bénéficiaire qui reçoit les fonds" value={beneficiaire} onChange={(e) => setBeneficiaire(e.target.value)} />
+                    </div>
+                    <div>
+                      <Bouton disabled={occupe || !caisseId} onClick={() => agir(() => caisseApi.decaisser(d.id, { caisseId, beneficiaire }), "Décaissement enregistré.", "Le décaissement n'a pas pu être enregistré.")}>Confirmer la remise des fonds</Bouton>
+                    </div>
+                  </div>
+                )}
+
+                {a("archiverBon") && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm">Scannez le bon de caisse signé et joignez-le : il rattache la remise physique au dossier.</p>
+                    <label className="inline-block w-fit px-4 py-2 text-sm font-bold bg-[#F0822A] text-white cursor-pointer hover:bg-[#d96f1c]">
+                      {occupe ? "Envoi…" : "Joindre le bon signé (PDF, JPG, PNG)"}
+                      <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" disabled={occupe}
+                        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) agir(() => caisseApi.archiverBon(d.id, f), "Bon archivé.", "Le bon n'a pas pu être archivé."); }} />
+                    </label>
+                  </div>
+                )}
+
+                {a("comptabiliser") && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm">Comptabilisez {d.type === "DEPENSE" ? "le mouvement de caisse et la facture" : "le mouvement de caisse"}.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <input className={`${champ} max-w-xs`} placeholder="Compte (facultatif)" value={compte} onChange={(e) => setCompte(e.target.value)} />
+                      <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.comptabiliser(d.id, compte.trim() || undefined), "Mouvement comptabilisé : dossier clos.", "La comptabilisation n'a pas pu être enregistrée.")}>Comptabiliser</Bouton>
+                    </div>
+                  </div>
+                )}
+
+                {(a("soumettre") || a("annuler") || a("modifier")) && (
+                  <div className="flex flex-wrap gap-2">
+                    {a("soumettre") && <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.soumettre(d.id), d.statut === "RETOURNEE" ? "Demande soumise de nouveau." : "Demande transmise pour validation.", "La demande n'a pas pu être soumise.")}>{d.statut === "RETOURNEE" ? "Soumettre de nouveau" : "Soumettre pour validation"}</Bouton>}
+                    {a("modifier") && !edition && <Bouton variante="secondaire" onClick={() => setEdition({ montant: String(d.montant), motif: d.motif, beneficiaire: d.beneficiaire ?? "" })}>Modifier</Bouton>}
+                    {a("annuler") && <Bouton variante="danger" disabled={occupe} onClick={() => { if (window.confirm("Annuler définitivement cette demande ?")) agir(() => caisseApi.annuler(d.id), "Demande annulée.", "La demande n'a pas pu être annulée."); }}>Annuler la demande</Bouton>}
+                  </div>
+                )}
+
+                {edition && (
+                  <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      <input className={champ} inputMode="numeric" value={edition.montant} onChange={(e) => setEdition({ ...edition, montant: e.target.value.replace(/[^\d\s]/g, "") })} />
+                      <input className={champ} placeholder="Bénéficiaire" value={edition.beneficiaire} onChange={(e) => setEdition({ ...edition, beneficiaire: e.target.value })} />
+                    </div>
+                    <textarea className={`${champ} min-h-20`} value={edition.motif} onChange={(e) => setEdition({ ...edition, motif: e.target.value })} />
+                    <div className="flex gap-2">
+                      <Bouton disabled={occupe} onClick={async () => { if (await agir(() => caisseApi.modifier(d.id, { montant: edition.montant.replace(/\s/g, ""), motif: edition.motif, beneficiaire: edition.beneficiaire }), "Modifications enregistrées.", "Les modifications n'ont pas pu être enregistrées.")) setEdition(null); }}>Enregistrer</Bouton>
+                      <Bouton variante="secondaire" onClick={() => setEdition(null)}>Fermer</Bouton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Carte>
+          )}
+
+          <Carte titre="Détail">
+            <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+              <div><dt className="text-xs text-slate-500">Montant</dt><dd className="text-lg font-black">{fcfa(d.montant)}</dd></div>
+              <div><dt className="text-xs text-slate-500">Bénéficiaire</dt><dd>{d.beneficiaire || d.demandeurNom || "—"}</dd></div>
+              <div className="sm:col-span-2"><dt className="text-xs text-slate-500">Motif</dt><dd className="whitespace-pre-wrap">{d.motif}</dd></div>
+              <div><dt className="text-xs text-slate-500">Supérieur hiérarchique</dt><dd>{d.superieurNom ?? "—"}</dd></div>
+              <div><dt className="text-xs text-slate-500">Soumise le</dt><dd>{dateFr(d.soumiseLe, true)}</dd></div>
+              {d.piece && <div><dt className="text-xs text-slate-500">Pièce de caisse</dt><dd className="font-mono font-bold">{d.piece.numero}</dd></div>}
+              {d.mouvement && <div><dt className="text-xs text-slate-500">Décaissement</dt><dd>{dateFr(d.mouvement.createdAt, true)} · {d.mouvement.caisse.libelle} · par {d.mouvement.effectueParNom ?? "—"}</dd></div>}
+              {d.ecriture && <div><dt className="text-xs text-slate-500">Écriture comptable</dt><dd>{d.ecriture.reference}{d.ecriture.compte ? ` · compte ${d.ecriture.compte}` : ""} · {dateFr(d.ecriture.createdAt)}</dd></div>}
+            </dl>
+          </Carte>
+
+          <Carte titre="Documents">
+            <div className="flex flex-col gap-3 text-sm">
+              <div>
+                <p className="text-xs font-bold text-slate-600 mb-1">Justificatifs</p>
+                {justificatifs.length === 0 && <p className="text-slate-500">Aucun justificatif.</p>}
+                <ul className="flex flex-col gap-1">
+                  {justificatifs.map((f) => (
+                    <li key={f.id} className="flex items-center justify-between border border-slate-200 px-3 py-1.5">
+                      <a href={caisseApi.urlFichier(f.id)} target="_blank" rel="noreferrer" className="text-[#C25E00] font-semibold hover:underline truncate">{f.nomFichier}</a>
+                      {a("joindre") && (
+                        <button className="text-xs text-red-600 font-bold" disabled={occupe} onClick={() => agir(() => caisseApi.retirerJustificatif(d.id, f.id), "Justificatif retiré.", "Le justificatif n'a pas pu être retiré.")}>Retirer</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {a("joindre") && (
+                  <label className="inline-block mt-2 text-xs font-bold text-[#C25E00] cursor-pointer hover:underline">
+                    + Ajouter un justificatif
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden"
+                      onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) agir(() => caisseApi.joindre(d.id, f), "Justificatif ajouté.", "Le justificatif n'a pas pu être ajouté."); }} />
+                  </label>
+                )}
+              </div>
+              {bon && (
+                <div>
+                  <p className="text-xs font-bold text-slate-600 mb-1">Bon de caisse signé</p>
+                  <a href={caisseApi.urlFichier(bon.id)} target="_blank" rel="noreferrer" className="text-[#C25E00] font-semibold hover:underline">{bon.nomFichier}</a>
+                </div>
+              )}
+              {d.piece && (
+                <div>
+                  <button className="text-xs font-bold text-[#C25E00] hover:underline" onClick={() => setVoirPiece((v) => !v)}>
+                    {voirPiece ? "Masquer la pièce de caisse" : `Afficher la pièce de caisse ${d.piece.numero}`}
+                  </button>
+                </div>
+              )}
+            </div>
+          </Carte>
+
+          {voirPiece && d.piece && <PieceCaisse d={d} />}
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <Carte titre="Circuit">
+            <SuiviCircuit d={d} />
+          </Carte>
+          <Carte titre="Décisions">
+            {d.validations.length === 0 ? (
+              <p className="text-sm text-slate-500">Aucune décision pour l’instant.</p>
+            ) : (
+              <ul className="flex flex-col gap-2 text-sm">
+                {d.validations.map((v) => (
+                  <li key={v.id} className="border-l-4 pl-3 py-1" style={{ borderColor: v.decision === "OK" ? "#059669" : "#dc2626" }}>
+                    <p className="font-bold">{v.decision === "OK" ? "Validée" : "Refusée"} · {LIBELLE_ROLE[v.role] ?? v.role}</p>
+                    <p className="text-xs text-slate-500">{v.valideurNom ?? "—"} · {dateFr(v.createdAt, true)}</p>
+                    {v.motif && <p className="text-xs mt-0.5">« {v.motif} »</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Carte>
+          <Carte titre="Historique">
+            <ul className="flex flex-col gap-1.5 text-xs">
+              {d.journal.map((j) => (
+                <li key={j.id}>
+                  <span className="text-slate-500">{dateFr(j.createdAt, true)}</span> · <span className="font-semibold">{j.action.replace(/_/g, " ").toLowerCase()}</span> · {j.acteurNom ?? "—"}
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        </div>
+      </div>
+    </div>
+  );
+}
