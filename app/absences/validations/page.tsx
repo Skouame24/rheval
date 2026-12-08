@@ -218,20 +218,30 @@ export default function ValidationsInboxPage() {
     }
   };
 
-  const handleValidate = () => {
+  // Le message de succès n'apparaît que si le serveur a réellement enregistré la décision
+  const handleValidate = async () => {
     if (!activeDemande) return;
-    validerDemande(activeDemande.id, "Avis favorable accordé.");
-    setActionSuccessMessage(`Demande ${activeDemande.codeReference} validée avec succès.`);
-    setTimeout(() => setActionSuccessMessage(null), 3000);
+    try {
+      await validerDemande(activeDemande.id, "Avis favorable accordé.");
+      setActionSuccessMessage(`Demande ${activeDemande.codeReference} validée avec succès.`);
+      setTimeout(() => setActionSuccessMessage(null), 3000);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "La validation n'a pas pu être enregistrée.");
+    }
   };
 
-  const handleConfirmReject = () => {
+  const handleConfirmReject = async () => {
     if (!activeDemande) return;
     if (!rejectMotif.trim()) {
       alert("Le motif du refus est obligatoire selon la règle de gestion RG-05.");
       return;
     }
-    refuserDemande(activeDemande.id, rejectMotif.trim());
+    try {
+      await refuserDemande(activeDemande.id, rejectMotif.trim());
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Le retour n'a pas pu être enregistré.");
+      return;
+    }
     setIsRejectModalOpen(false);
     setRejectMotif("");
     setActionSuccessMessage(

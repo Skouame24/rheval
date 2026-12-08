@@ -280,7 +280,12 @@ export function NouvelleDemandeForm() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { soldeConges, addDemande, currentPersona } = useAbsences();
+  const { soldeConges, addDemande, resoumettreDemande, demandes, currentPersona } = useAbsences();
+  // « Corriger le dossier » : ?edit=<id> d'une demande renvoyée au salarié
+  const editId = searchParams.get("edit");
+  const demandeACorriger = editId
+    ? demandes.find((d) => d.id === editId && d.statut === "RETOURNEE_EMPLOYE")
+    : undefined;
   const univers: "CONGES" | "MISSIONS" =
     pathname.startsWith("/absences/missions") || searchParams.get("univers") === "MISSIONS"
       ? "MISSIONS"
@@ -413,6 +418,21 @@ export function NouvelleDemandeForm() {
   const [fichiersList, setFichiersList] = useState<Array<{ nom: string; taille: string }>>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [corrigeePreremplie, setCorrigeePreremplie] = useState<string | null>(null);
+  if (demandeACorriger && corrigeePreremplie !== demandeACorriger.id) {
+    setCorrigeePreremplie(demandeACorriger.id);
+    const motifCatalogue = MOTIFS_CATALOGUE.find((m) => m.id === demandeACorriger.typeDemande);
+    if (motifCatalogue) {
+      setFamilleActive(motifCatalogue.famille);
+      setTypeDemande(motifCatalogue.id);
+    }
+    setDateDebut(demandeACorriger.dateDebut.split("T")[0]);
+    setDateFin(demandeACorriger.dateFin.split("T")[0]);
+    setEstDemiJourneeDebut(!!demandeACorriger.estDemiJourneeDebut);
+    setEstDemiJourneeFin(!!demandeACorriger.estDemiJourneeFin);
+    setMotif(demandeACorriger.motif || "");
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -645,7 +665,7 @@ export function NouvelleDemandeForm() {
       return;
     }
 
-    if (motifActif.impactSolde && !soldeSuffisant) {
+    if (motifActif.impactSolde && !soldeSuffisant && !demandeACorriger) {
       alert("Votre solde de congés payés acquis est insuffisant pour couvrir cette durée.");
       return;
     }
@@ -669,7 +689,7 @@ export function NouvelleDemandeForm() {
         motifFinal = `${motif.trim()} [ORDRE DE MISSION / INTERVENTION à ${calculMission.ville.nom}${clientPart}${transportPart}${villePart}${fraisPart}${avancePart}]`;
       }
 
-      await addDemande({
+      const demandeEnvoyee = {
         typeDemande,
         libelleType: motifActif.titre,
         dateDebut: dateDebut,
@@ -691,7 +711,13 @@ export function NouvelleDemandeForm() {
         fraisDeplacement: isIntervention ? fraisIntervention.deplacement : missionFrais.deplacement,
         forfaitIntervention: isIntervention ? fraisIntervention.forfait || undefined : undefined,
         ordreDonneAId: motifActif.famille === "MISSIONS" && !isIntervention ? collaborateurMissionId : undefined,
-      });
+      };
+
+      if (demandeACorriger) {
+        await resoumettreDemande(demandeACorriger.id, demandeEnvoyee);
+      } else {
+        await addDemande(demandeEnvoyee);
+      }
 
       // Retour dans l'univers du type réellement envoyé (mission → espace missions)
       router.push(
@@ -715,7 +741,9 @@ export function NouvelleDemandeForm() {
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 bg-[#F0822A] shadow-xs" />
             <h1 className="text-xl font-black text-slate-900 tracking-tight">
-              {isIntervention
+              {demandeACorriger
+                ? `Corriger la demande ${demandeACorriger.codeReference}`
+                : isIntervention
                 ? "Nouvelle Fiche d'Intervention Technique"
                 : univers === "MISSIONS"
                 ? "Nouvel Ordre de Mission"

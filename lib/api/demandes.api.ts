@@ -114,9 +114,12 @@ function mapBackendStatutToFrontend(status: string): StatutDemandeRH {
       return "PERMISSION_EDITEE";
     case "ARCHIVEE":
       return "ARCHIVEE";
-    case "RETOURNEE_EMPLOYE":
+    // Retour de la RH : de nouveau entre les mains du N+1 ; retour du DG : de nouveau à la RH
     case "RETOURNEE_N1":
+      return "EN_VALIDATION_N1";
     case "RETOURNEE_DRH":
+      return "EN_VALIDATION_DRH";
+    case "RETOURNEE_EMPLOYE":
     case "RETOURNEE":
       return "RETOURNEE_EMPLOYE";
     case "REFUSEE":
@@ -280,6 +283,12 @@ export const demandesApi = {
   // Création d'une nouvelle demande
   async creerDemande(payload: CreateDemandeInput): Promise<DemandeRHItem> {
     const raw = await client.post<any>("/demandes-rh", payload);
+    return transformBackendDemande(raw);
+  },
+
+  // Correction d'une demande renvoyée au salarié, puis nouvelle soumission
+  async resoumettreDemande(id: string, payload: CreateDemandeInput): Promise<DemandeRHItem> {
+    const raw = await client.put<any>(`/demandes-rh/${id}/resoumettre`, payload);
     return transformBackendDemande(raw);
   },
 

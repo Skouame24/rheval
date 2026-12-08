@@ -144,7 +144,11 @@ export function RegistreGedContent() {
 
                 <button
                   type="button"
-                  onClick={() => editerPermission(dem.id)}
+                  onClick={() =>
+                    editerPermission(dem.id).catch((err) =>
+                      alert(err instanceof Error ? err.message : "Le titre n'a pas pu être édité.")
+                    )
+                  }
                   className="px-3 py-1.5 bg-[#F0822A] hover:bg-[#D96F1D] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
                 >
                   Éditer le bulletin &rarr;
@@ -525,7 +529,7 @@ export function RegistreGedContent() {
                     <p className="text-[9px] text-slate-500">Gérant / Direction Générale</p>
                   </div>
                   <span className="text-[9px] font-mono text-slate-400">
-                    Signé & Horodaté eIDAS
+                    Édité par le Portail Agilly
                   </span>
                 </div>
               </div>
@@ -546,7 +550,7 @@ export function RegistreGedContent() {
                 </button>
               ) : (
                 <span className="text-xs text-slate-400 font-mono">
-                  Document sécurisé et scellé dans la GED (Hash SHA-256 valide).
+                  Titre édité et archivé dans le registre.
                 </span>
               )}
 

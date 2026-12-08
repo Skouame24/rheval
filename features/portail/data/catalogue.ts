@@ -44,6 +44,13 @@ export const DEPARTEMENTS: Departement[] = [
   },
 ];
 
+/**
+ * Absences et Missions : visibles seulement sur une instance qui l'active
+ * (NEXT_PUBLIC_ACTIVER_ABSENCES=true, lu au build). En production, rien n'est
+ * activé tant que la mise en service n'est pas décidée.
+ */
+const ABSENCES_ACTIVES = process.env.NEXT_PUBLIC_ACTIVER_ABSENCES === "true";
+
 export const APPLICATIONS: PortailApp[] = [
   {
     id: "rheval",
@@ -61,8 +68,8 @@ export const APPLICATIONS: PortailApp[] = [
     departement: "RH",
     icon: "absences",
     href: "/absences",
-    // Module en cours de finalisation : repasser à "DISPONIBLE" à la mise en service
-    statut: "BIENTOT",
+    // En test : ouvert seulement là où NEXT_PUBLIC_ACTIVER_ABSENCES=true (démo) ; « Bientôt » ailleurs
+    statut: ABSENCES_ACTIVES ? "DISPONIBLE" : "BIENTOT",
   },
   {
     id: "competences",
@@ -87,8 +94,8 @@ export const APPLICATIONS: PortailApp[] = [
     departement: "OPERATIONS",
     icon: "missions",
     href: "/absences/missions",
-    // Module en cours de finalisation : repasser à "DISPONIBLE" à la mise en service
-    statut: "BIENTOT",
+    // En test : ouvert seulement là où NEXT_PUBLIC_ACTIVER_ABSENCES=true (démo) ; « Bientôt » ailleurs
+    statut: ABSENCES_ACTIVES ? "DISPONIBLE" : "BIENTOT",
   },
 ];
 

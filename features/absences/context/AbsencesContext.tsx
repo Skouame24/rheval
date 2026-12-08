@@ -2,7 +2,8 @@
 // features/absences/context/AbsencesContext.tsx
 // Contexte d'état global pour le module Absences, Congés & Missions Agilly
 // Connecté en temps réel au backend NestJS et à la base dédiée Neon PostgreSQL
-// 100% données réelles avec fallback optimiste instantané
+// Toutes les actions passent par le serveur : l'écran affiche ce que la base a
+// réellement enregistré, et une erreur du serveur est remontée à l'utilisateur.
 // ============================================================
 
 "use client";
@@ -14,15 +15,15 @@ import {
   KPIOverview,
   StatistiqueServiceAbsence,
   RoleActeurRH,
-  EtapeValidationRH,
-  StatutDemandeRH,
   PersonaUser,
 } from "@/types/absences.types";
 import type { User } from "@/types";
 import { useAuth } from "@/contexts/AuthContext";
+import { estPdgPoste } from "@/lib/utils/roleDetector";
 import { demandesApi, mapFrontendTypeToBackend, onDataChanged } from "@/lib/api";
 
-function mapUserRoleToActeurRH(role?: string): RoleActeurRH {
+function mapUserRoleToActeurRH(role?: string, pdg = false): RoleActeurRH {
+  if (pdg) return "DIRECTION_DG";
   const normalized = (role || "").toUpperCase();
   switch (normalized) {
     case "MANAGER":
@@ -30,11 +31,14 @@ function mapUserRoleToActeurRH(role?: string): RoleActeurRH {
     case "SUPERIEUR_N1":
       return "SUPERIEUR_N1";
     case "HR":
+    case "RH":
     case "DRH":
     case "AGENT_DRH":
       return "DRH";
+    // Un directeur valide comme responsable de ses équipes ; l'accord DG est réservé au PDG
     case "DIRECTOR":
     case "N2":
+      return "SUPERIEUR_N1";
     case "DG":
     case "DIRECTION_DG":
       return "DIRECTION_DG";
@@ -91,11 +95,14 @@ interface AbsencesContextType {
 
   // Actions de workflow
   addDemande: (newDemande: Partial<DemandeRHItem>) => Promise<DemandeRHItem>;
-  validerDemande: (id: string, motif?: string) => void;
-  refuserDemande: (id: string, motif: string) => void;
-  editerPermission: (id: string) => void;
-  archiverDemande: (id: string) => void;
-  annulerDemande: (id: string) => void;
+  /** Corrige une demande renvoyée au salarié et la soumet à nouveau */
+  resoumettreDemande: (id: string, demande: Partial<DemandeRHItem>) => Promise<void>;
+  // Chaque action attend le serveur et lève une erreur (message lisible) en cas de refus
+  validerDemande: (id: string, motif?: string) => Promise<void>;
+  refuserDemande: (id: string, motif: string) => Promise<void>;
+  editerPermission: (id: string) => Promise<void>;
+  archiverDemande: (id: string) => Promise<void>;
+  annulerDemande: (id: string) => Promise<void>;
 }
 
 /** Utilisateur non encore chargé */
@@ -117,7 +124,7 @@ const PERSONA_VIDE: PersonaUser = {
 function getPersonaForUser(user: User | null): PersonaUser {
   if (!user) return PERSONA_VIDE;
 
-  const role = mapUserRoleToActeurRH(user.role);
+  const role = mapUserRoleToActeurRH(user.role, estPdgPoste(user.poste));
   return {
     id: user.id,
     matricule: user.id ? `EMP-${user.id.substring(0, 6).toUpperCase()}` : "EMP-AGY",
@@ -165,55 +172,34 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Ancien cache navigateur (non lié à l'utilisateur) : supprimé, les demandes viennent du serveur
   useEffect(() => {
     try {
-      const cached = localStorage.getItem("agilly_cached_demandes");
-      if (!cached) return;
-
-      const cachedDemandes = JSON.parse(cached) as DemandeRHItem[];
-      if (!Array.isArray(cachedDemandes)) {
-        throw new Error("Le cache des demandes n'est pas une liste.");
-      }
-
-      setDemandes(cachedDemandes);
-      setIsLoading(false);
-    } catch (error) {
-      console.warn("[AbsencesContext] Cache des demandes invalide:", error);
-      try {
-        localStorage.removeItem("agilly_cached_demandes");
-      } catch (cleanupError) {
-        console.warn("[AbsencesContext] Impossible de supprimer le cache invalide:", cleanupError);
-      }
-    }
+      localStorage.removeItem("agilly_cached_demandes");
+    } catch {}
   }, []);
 
   // ── Calcul dynamique des statistiques de service ──
   const statsServices = useMemo<StatistiqueServiceAbsence[]>(() => {
-    const servicesMap: Record<string, { total: number; enConge: number }> = {
-      "DSI Applicatif": { total: 5, enConge: 0 },
-      "Projets Clients": { total: 4, enConge: 0 },
-      "Commercial": { total: 6, enConge: 0 },
-      "Ressources Humaines": { total: 3, enConge: 0 },
-      "Finance": { total: 4, enConge: 0 },
-    };
-
+    // Effectif = personnes ayant au moins une demande ; absents = absence approuvée en cours aujourd'hui
+    const aujourdHui = new Date().toISOString().split("T")[0];
+    const parService: Record<string, { personnes: Set<string>; absents: Set<string> }> = {};
     for (const d of demandes) {
-      const srv = d.demandeur.departement || d.demandeur.service || "DSI Applicatif";
-      if (!servicesMap[srv]) {
-        servicesMap[srv] = { total: 3, enConge: 0 };
-      }
-      if (["APPROUVEE", "PERMISSION_EDITEE"].includes(d.statut)) {
-        servicesMap[srv].enConge += 1;
-      }
+      const srv = d.demandeur.departement || d.demandeur.service || "Non renseigné";
+      const qui = d.demandeur.id || d.demandeur.email || d.id;
+      parService[srv] ??= { personnes: new Set(), absents: new Set() };
+      parService[srv].personnes.add(qui);
+      const enCours = d.dateDebut.split("T")[0] <= aujourdHui && d.dateFin.split("T")[0] >= aujourdHui;
+      if (enCours && ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(d.statut)) parService[srv].absents.add(qui);
     }
-
-    return Object.entries(servicesMap).map(([service, val]) => {
-      const present = Math.max(0, val.total - val.enConge);
-      const tauxPresence = val.total > 0 ? (present / val.total) * 100 : 100;
+    return Object.entries(parService).map(([service, v]) => {
+      const total = v.personnes.size;
+      const presents = Math.max(0, total - v.absents.size);
+      const tauxPresence = total > 0 ? (presents / total) * 100 : 100;
       return {
         service,
-        totalEffectif: val.total,
-        enCongeActuellement: val.enConge,
+        totalEffectif: total,
+        enCongeActuellement: v.absents.size,
         tauxPresence: Math.round(tauxPresence * 10) / 10,
         conformeQuorum: tauxPresence >= 50,
       };
@@ -319,14 +305,7 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
       if (realSolde) {
         setSoldeConges(realSolde);
       }
-      if (realDemandes && realDemandes.length > 0) {
-        setDemandes(realDemandes);
-        if (typeof window !== "undefined") {
-          try {
-            localStorage.setItem("agilly_cached_demandes", JSON.stringify(realDemandes));
-          } catch {}
-        }
-      }
+      setDemandes(Array.isArray(realDemandes) ? realDemandes : []);
     } catch (e) {
       console.warn("[AbsencesContext] Erreur refreshDemandes:", e);
     } finally {
@@ -336,8 +315,7 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
 
   // Rechargement au montage et au changement d'utilisateur (silencieux si données déjà en cache)
   useEffect(() => {
-    const hasData = typeof window !== "undefined" && !!localStorage.getItem("agilly_cached_demandes");
-    refreshDemandes(hasData);
+    refreshDemandes(false);
   }, [refreshDemandes, user?.id]);
 
   // Écoute des mutations distantes via le bus SWR ciblé
@@ -366,8 +344,15 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
   // Demandes en attente d'arbitrage selon le rôle actif
   const pendingForCurrentRoleDemandes = useMemo(() => {
     switch (currentPersona.role) {
-      case "SUPERIEUR_N1":
-        return demandes.filter((d) => d.statut === "EN_VALIDATION_N1");
+      case "SUPERIEUR_N1": {
+        const moi = [currentPersona.id, currentPersona.email].filter(Boolean).map((x) => x.toLowerCase());
+        return demandes.filter(
+          (d) =>
+            d.statut === "EN_VALIDATION_N1" &&
+            !moi.includes((d.demandeur.id || "").toLowerCase()) &&
+            !moi.includes((d.demandeur.email || "").toLowerCase())
+        );
+      }
       case "DRH":
         return demandes.filter((d) => d.statut === "EN_VALIDATION_DRH");
       case "DIRECTION_DG":
@@ -383,424 +368,97 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
       default:
         return [];
     }
-  }, [demandes, currentPersona.role]);
+  }, [demandes, currentPersona.role, currentPersona.id, currentPersona.email]);
 
   const pendingValidationsCount = pendingForCurrentRoleDemandes.length;
 
-  // Création d'une nouvelle demande (enregistrement réel dans PostgreSQL dédié + fallback résilient hors-ligne)
-  const addDemande = async (payload: Partial<DemandeRHItem>): Promise<DemandeRHItem> => {
-    const backendTypeCode = mapFrontendTypeToBackend(payload.typeDemande || "CONGES_ANNUELS");
-
-    try {
-      // 1. Tenter l'appel API direct avec un timeout court (3s)
-      const timeoutMs =
-        payload.typeDemande === "MISSION_DEPLACEMENT" ||
-        payload.typeDemande === "INTERVENTION_TERRAIN"
-          ? 15000
-          : 3000;
-      const realCreated = await Promise.race([
-        demandesApi.creerDemande({
-          typeCode: backendTypeCode,
-          dateDebut: payload.dateDebut!,
-          dateFin: payload.dateFin!,
-          demiJourneeDebut: payload.estDemiJourneeDebut,
-          demiJourneeFin: payload.estDemiJourneeFin,
-          motif: payload.motif || "Demande d'absence",
-          destination: payload.destination,
-          moyenTransport: payload.moyenTransport,
-          fraisEstimes: payload.fraisPrevisionnels,
-          ordreDonneAId: payload.ordreDonneAId,
-          clientProjet: payload.clientProjet,
-          intituleIntervention: payload.intituleIntervention,
-          tarifInterventionJour: payload.tarifInterventionJour,
-          equipeInterventionIds: payload.equipeIntervention?.map((member) => member.id),
-          equipeInterventionCategories: payload.equipeIntervention?.reduce(
-            (categories, member) => {
-              if (member.categorieFrais) categories[member.id] = member.categorieFrais;
-              return categories;
-            },
-            {} as Record<string, NonNullable<DemandeRHItem["categorieFrais"]>>,
-          ),
-          categorieFrais: payload.categorieFrais,
-          fraisHebergement: payload.fraisHebergement,
-          fraisRestauration: payload.fraisRestauration,
-          fraisDeplacement: payload.fraisDeplacement,
-          forfaitIntervention: payload.forfaitIntervention,
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Délai d'attente serveur dépassé")), timeoutMs)
-        ),
-      ]);
-
-      // Préserver le libellé / type spécifique (ex: INTERVENTION_TERRAIN) si le backend renvoie un type générique
-      const enrichedCreated: DemandeRHItem = {
-        ...realCreated,
-        typeDemande: payload.typeDemande || realCreated.typeDemande,
-        libelleType: payload.libelleType || realCreated.libelleType,
-      };
-
-      setDemandes((prev) => [enrichedCreated, ...prev.filter((d) => d.id !== enrichedCreated.id)]);
-
-      // Recharger le solde réel après soumission
-      demandesApi.getMonSolde().then((s) => {
-        if (s) setSoldeConges(s);
-      }).catch(() => {});
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("absences-notifications-updated"));
-      }
-      return enrichedCreated;
-    } catch (err: any) {
-      if (
-        payload.typeDemande === "MISSION_DEPLACEMENT" ||
-        payload.typeDemande === "INTERVENTION_TERRAIN"
-      ) {
-        console.error("[AbsencesContext] Échec de l'enregistrement de l'ordre de mission:", err);
-        throw err;
-      }
-
-      // Ne jamais masquer une erreur métier (400 chevauchement de dates, solde insuffisant, 422, etc.)
-      if (err && typeof err === "object" && "statusCode" in err && err.statusCode >= 400 && err.statusCode < 500) {
-        throw err;
-      }
-
-      console.warn("[AbsencesContext] Serveur indisponible, enregistrement en mode résilient local:", err);
-
-      // Mode immédiat garanti uniquement en cas de coupure réseau / serveur hors-ligne
-      const newRef = `DEM-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-      const localDemande: DemandeRHItem = {
-        id: `dem-${Date.now()}`,
-        codeReference: newRef,
-        typeDemande: payload.typeDemande || "CONGES_ANNUELS",
-        libelleType: payload.libelleType || "Congé annuel payé",
-        dateDebut: payload.dateDebut || new Date().toISOString().split("T")[0],
-        dateFin: payload.dateFin || new Date().toISOString().split("T")[0],
-        estDemiJourneeDebut: !!payload.estDemiJourneeDebut,
-        estDemiJourneeFin: !!payload.estDemiJourneeFin,
-        nombreJoursOuvres: payload.nombreJoursOuvres || 1,
-        nombreJoursCalendaires: payload.nombreJoursCalendaires || 1,
-        motif: payload.motif || "Demande d'absence",
-        adresseContactPendantAbsence: payload.adresseContactPendantAbsence || "",
-        destination: payload.destination,
-        moyenTransport: payload.moyenTransport,
-        fraisPrevisionnels: payload.fraisPrevisionnels,
-        ordreDonneAId: payload.ordreDonneAId,
-        clientProjet: payload.clientProjet,
-        intituleIntervention: payload.intituleIntervention,
-        tarifInterventionJour: payload.tarifInterventionJour,
-        equipeIntervention: payload.equipeIntervention,
-        categorieFrais: payload.categorieFrais,
-        fraisHebergement: payload.fraisHebergement,
-        fraisRestauration: payload.fraisRestauration,
-        fraisDeplacement: payload.fraisDeplacement,
-        forfaitIntervention: payload.forfaitIntervention,
-        statut: "EN_VALIDATION_N1",
-        etapeCourante: "SUPERIEUR_N1",
-        cycleRetoursCount: 0,
-        demandeur: {
-          id: currentPersona.id,
-          matricule: currentPersona.matricule,
-          nom: currentPersona.nom,
-          prenom: currentPersona.prenom,
-          email: currentPersona.email,
-          poste: currentPersona.poste,
-          departement: currentPersona.departement,
-          service: currentPersona.service,
-          telephone: "",
-        },
-        piecesJointes: [],
-        historique: [
-          {
-            id: `hist-${Date.now()}`,
-            etape: "SUPERIEUR_N1",
-            libelleEtape: "Transmission de la demande",
-            acteurNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-            acteurPoste: currentPersona.poste,
-            acteurRole: currentPersona.role,
-            dateAction: new Date().toISOString(),
-            decision: "VALIDE",
-            motif: "Demande transmise avec succès au Responsable N+1.",
-          },
-        ],
-        dateCreation: new Date().toISOString(),
-        dateDerniereAction: new Date().toISOString(),
-      };
-
-      setDemandes((prev) => [localDemande, ...prev]);
-
-      if (payload.typeDemande === "CONGES_ANNUELS") {
-        setSoldeConges((prev) => ({
-          ...prev,
-          joursPris: prev.joursPris + (payload.nombreJoursOuvres || 1),
-          joursRestants: Math.max(0, prev.joursRestants - (payload.nombreJoursOuvres || 1)),
-        }));
-      }
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("absences-notifications-updated"));
-      }
-
-      return localDemande;
+  /** Après une action réussie : relire la base et prévenir les autres composants */
+  const apresAction = async () => {
+    await refreshDemandes(true);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("absences-notifications-updated"));
     }
   };
 
-  // Validation hiérarchique selon le circuit à 3 niveaux
-  const validerDemande = (id: string, motif?: string) => {
-    const nowIso = new Date().toISOString();
-    const notifyUpdate = () => {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("absences-notifications-updated"));
-      }
+  /** Champs envoyés au serveur pour une création ou une correction */
+  const versPayloadServeur = (payload: Partial<DemandeRHItem>) => ({
+    typeCode: mapFrontendTypeToBackend(payload.typeDemande || "CONGES_ANNUELS"),
+    dateDebut: payload.dateDebut!,
+    dateFin: payload.dateFin!,
+    demiJourneeDebut: payload.estDemiJourneeDebut,
+    demiJourneeFin: payload.estDemiJourneeFin,
+    motif: payload.motif || "Demande d'absence",
+    destination: payload.destination,
+    moyenTransport: payload.moyenTransport,
+    fraisEstimes: payload.fraisPrevisionnels,
+    ordreDonneAId: payload.ordreDonneAId,
+    clientProjet: payload.clientProjet,
+    intituleIntervention: payload.intituleIntervention,
+    tarifInterventionJour: payload.tarifInterventionJour,
+    equipeInterventionIds: payload.equipeIntervention?.map((member) => member.id),
+    equipeInterventionCategories: payload.equipeIntervention?.reduce(
+      (categories, member) => {
+        if (member.categorieFrais) categories[member.id] = member.categorieFrais;
+        return categories;
+      },
+      {} as Record<string, NonNullable<DemandeRHItem["categorieFrais"]>>,
+    ),
+    categorieFrais: payload.categorieFrais,
+    fraisHebergement: payload.fraisHebergement,
+    fraisRestauration: payload.fraisRestauration,
+    fraisDeplacement: payload.fraisDeplacement,
+    forfaitIntervention: payload.forfaitIntervention,
+  });
+
+  // Création : uniquement si le serveur l'enregistre (aucune demande fictive en cas d'échec)
+  const addDemande = async (payload: Partial<DemandeRHItem>): Promise<DemandeRHItem> => {
+    const created = await demandesApi.creerDemande(versPayloadServeur(payload));
+    await apresAction();
+    // Garder le libellé précis choisi dans le formulaire (ex. intervention terrain)
+    return {
+      ...created,
+      typeDemande: payload.typeDemande || created.typeDemande,
+      libelleType: payload.libelleType || created.libelleType,
     };
-
-    setDemandes((prev) =>
-      prev.map((dem) => {
-        if (dem.id !== id) return dem;
-
-        let nextStatut: StatutDemandeRH = dem.statut;
-        let nextEtape: EtapeValidationRH = dem.etapeCourante;
-
-        // Circuit nominal : N+1 -> DRH -> DG -> APPROUVÉE
-        if (dem.statut === "EN_VALIDATION_N1") {
-          nextStatut = "EN_VALIDATION_DRH";
-          nextEtape = "DRH";
-          demandesApi.deciderN1(id, "APPROUVE", motif).then(notifyUpdate).catch(() => {});
-        } else if (dem.statut === "EN_VALIDATION_DRH") {
-          const isCourt =
-            dem.nombreJoursOuvres <= 2 &&
-            (dem.typeDemande === "PERMISSION_EXCEPTIONNELLE" || dem.typeDemande === "RECUPERATION");
-          if (isCourt) {
-            nextStatut = "APPROUVEE";
-            nextEtape = "AGENT_DRH";
-          } else {
-            nextStatut = "EN_VALIDATION_DG";
-            nextEtape = "DIRECTION_DG";
-          }
-          demandesApi.deciderDRH(id, "APPROUVE", motif).then(notifyUpdate).catch(() => {});
-        } else if (dem.statut === "EN_VALIDATION_DG") {
-          nextStatut = "APPROUVEE";
-          nextEtape = "AGENT_DRH";
-          demandesApi.deciderDG(id, "APPROUVE", motif).then(notifyUpdate).catch(() => {});
-        }
-
-        const newHist = [
-          ...dem.historique,
-          {
-            id: `hist-${Date.now()}`,
-            etape: dem.etapeCourante,
-            libelleEtape: `Avis favorable (${currentPersona.labelRole})`,
-            acteurNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-            acteurPoste: currentPersona.poste,
-            acteurRole: currentPersona.role,
-            decision: "VALIDE" as const,
-            motif: motif || "Demande approuvée sans réserve.",
-            dateAction: nowIso,
-          },
-        ];
-
-        return {
-          ...dem,
-          statut: nextStatut,
-          etapeCourante: nextEtape,
-          historique: newHist,
-          dateDerniereAction: nowIso,
-        };
-      })
-    );
-
-    setTimeout(notifyUpdate, 50);
   };
 
-  // Refus avec motif obligatoire et retour à l'étape précédente (§3.2)
-  const refuserDemande = (id: string, motif: string) => {
-    const nowIso = new Date().toISOString();
-    const notifyUpdate = () => {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("absences-notifications-updated"));
-      }
-    };
-
-    setDemandes((prev) =>
-      prev.map((dem) => {
-        if (dem.id !== id) return dem;
-
-        const nextCycleCount = dem.cycleRetoursCount + 1;
-        let nextStatut: StatutDemandeRH = dem.statut;
-        let nextEtape: EtapeValidationRH = dem.etapeCourante;
-
-        if (nextCycleCount >= 2) {
-          nextStatut = "REFUSEE_DEFINITIVEMENT";
-          nextEtape = "CLOTURE";
-        } else {
-          if (dem.statut === "EN_VALIDATION_N1") {
-            nextStatut = "RETOURNEE_EMPLOYE";
-            nextEtape = "SUPERIEUR_N1";
-            demandesApi.deciderN1(id, "REFUSE", motif).then(notifyUpdate).catch(() => {});
-          } else if (dem.statut === "EN_VALIDATION_DRH") {
-            nextStatut = "EN_VALIDATION_N1";
-            nextEtape = "SUPERIEUR_N1";
-            demandesApi.deciderDRH(id, "RETOURNE", motif).then(notifyUpdate).catch(() => {});
-          } else if (dem.statut === "EN_VALIDATION_DG") {
-            nextStatut = "EN_VALIDATION_DRH";
-            nextEtape = "DRH";
-            demandesApi.deciderDG(id, "RETOURNE", motif).then(notifyUpdate).catch(() => {});
-          }
-        }
-
-        const newHist = [
-          ...dem.historique,
-          {
-            id: `hist-${Date.now()}`,
-            etape: dem.etapeCourante,
-            libelleEtape:
-              nextStatut === "REFUSEE_DEFINITIVEMENT"
-                ? "Refus Définitif"
-                : `Demande de révision (${currentPersona.labelRole})`,
-            acteurNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-            acteurPoste: currentPersona.poste,
-            acteurRole: currentPersona.role,
-            decision:
-              nextStatut === "REFUSEE_DEFINITIVEMENT"
-                ? ("REFUSE_DEFINITIF" as const)
-                : ("REFUSE_RETOUR" as const),
-            motif: motif,
-            dateAction: nowIso,
-          },
-        ];
-
-        return {
-          ...dem,
-          statut: nextStatut,
-          etapeCourante: nextEtape,
-          cycleRetoursCount: nextCycleCount,
-          historique: newHist,
-          dateDerniereAction: nowIso,
-        };
-      })
-    );
-
-    setTimeout(notifyUpdate, 50);
+  const resoumettreDemande = async (id: string, payload: Partial<DemandeRHItem>) => {
+    await demandesApi.resoumettreDemande(id, versPayloadServeur(payload));
+    await apresAction();
   };
 
-  // Édition de la permission PDF numérotée (Agent DRH)
-  const editerPermission = (id: string) => {
-    const nowIso = new Date().toISOString();
-    const permNum = `AGY-PERM-2026-000${Math.floor(Math.random() * 80) + 20}`;
-    const notifyUpdate = () => {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("absences-notifications-updated"));
-      }
-    };
-
-    demandesApi.editerPermission(id).then(notifyUpdate).catch((err) => {
-      console.warn("[AbsencesContext] editerPermission backend:", err);
-    });
-
-    setDemandes((prev) =>
-      prev.map((dem) => {
-        if (dem.id !== id) return dem;
-
-        return {
-          ...dem,
-          statut: "PERMISSION_EDITEE",
-          etapeCourante: "AGENT_DRH",
-          documentPermission: {
-            numeroUnique: permNum,
-            qrCodeUrl: `/api/qr?data=${permNum}`,
-            tokenVerification: `TOK-${Date.now().toString(36).toUpperCase()}`,
-            dateEmission: nowIso,
-            emetteurAgentNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-            emetteurAgentMatricule: currentPersona.matricule,
-            cachetOfficiel: true,
-            signatureElectronique: true,
-            hashSha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            dureeConservationAnnees: 10,
-            balanceCongesPayesSolde: soldeConges.joursRestants,
-          },
-          historique: [
-            ...dem.historique,
-            {
-              id: `hist-${Date.now()}`,
-              etape: "AGENT_DRH",
-              libelleEtape: "Édition du Bulletin Officiel de Permission",
-              acteurNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-              acteurPoste: currentPersona.poste,
-              acteurRole: "AGENT_DRH",
-              decision: "EDITE",
-              motif: `Bulletin individuel généré et numéroté ${permNum}`,
-              dateAction: nowIso,
-            },
-          ],
-          dateDerniereAction: nowIso,
-        };
-      })
-    );
+  /** La décision part au niveau où se trouve la demande ; le serveur fixe l'étape suivante */
+  const decider = async (id: string, decision: "APPROUVE" | "RETOURNE", motif?: string) => {
+    const dem = demandes.find((d) => d.id === id);
+    if (!dem) throw new Error("Demande introuvable : actualisez la page.");
+    if (dem.statut === "EN_VALIDATION_N1") await demandesApi.deciderN1(id, decision, motif);
+    else if (dem.statut === "EN_VALIDATION_DRH") await demandesApi.deciderDRH(id, decision, motif);
+    else if (dem.statut === "EN_VALIDATION_DG") await demandesApi.deciderDG(id, decision, motif);
+    else throw new Error("Cette demande n'est plus en attente de validation.");
+    await apresAction();
   };
 
-  // Archivage GED (Agent DRH)
-  const archiverDemande = (id: string) => {
-    const nowIso = new Date().toISOString();
+  // Validation hiérarchique (N+1 → RH → DG selon le type de demande)
+  const validerDemande = (id: string, motif?: string) => decider(id, "APPROUVE", motif);
 
-    setDemandes((prev) =>
-      prev.map((dem) => {
-        if (dem.id !== id) return dem;
+  // Retour avec motif obligatoire à l'étape précédente (le serveur compte les retours)
+  const refuserDemande = (id: string, motif: string) => decider(id, "RETOURNE", motif);
 
-        return {
-          ...dem,
-          statut: "ARCHIVEE",
-          etapeCourante: "CLOTURE",
-          historique: [
-            ...dem.historique,
-            {
-              id: `hist-${Date.now()}`,
-              etape: "CLOTURE",
-              libelleEtape: "Archivage GED Sécurisé",
-              acteurNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-              acteurPoste: currentPersona.poste,
-              acteurRole: "AGENT_DRH",
-              decision: "ARCHIVE",
-              motif: "Document classé dans le registre numérique GED (Conservation 10 ans).",
-              dateAction: nowIso,
-            },
-          ],
-          dateDerniereAction: nowIso,
-        };
-      })
-    );
+  // Édition du titre officiel : numéro attribué par le serveur, demande archivée
+  const editerPermission = async (id: string) => {
+    await demandesApi.editerPermission(id);
+    await apresAction();
+  };
+
+  // L'archivage est fait par le serveur à l'édition du titre : on relit simplement la base
+  const archiverDemande = async () => {
+    await apresAction();
   };
 
   // Annulation volontaire d'une demande
-  const annulerDemande = (id: string) => {
-    const nowIso = new Date().toISOString();
-
-    demandesApi.annulerDemande(id).catch(() => {});
-
-    setDemandes((prev) =>
-      prev.map((dem) => {
-        if (dem.id !== id) return dem;
-
-        return {
-          ...dem,
-          statut: "ANNULEE",
-          etapeCourante: "CLOTURE",
-          historique: [
-            ...dem.historique,
-            {
-              id: `hist-${Date.now()}`,
-              etape: "CLOTURE",
-              libelleEtape: "Annulation par le demandeur",
-              acteurNom: `${currentPersona.prenom} ${currentPersona.nom}`,
-              acteurPoste: currentPersona.poste,
-              acteurRole: "SALARIE",
-              decision: "REFUSE_DEFINITIF",
-              motif: "Annulation volontaire de la demande avant décision finale.",
-              dateAction: nowIso,
-            },
-          ],
-          dateDerniereAction: nowIso,
-        };
-      })
-    );
+  const annulerDemande = async (id: string) => {
+    await demandesApi.annulerDemande(id);
+    await apresAction();
   };
 
   return (
@@ -820,6 +478,7 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
         myDemandes,
         pendingForCurrentRoleDemandes,
         addDemande,
+        resoumettreDemande,
         validerDemande,
         refuserDemande,
         editerPermission,

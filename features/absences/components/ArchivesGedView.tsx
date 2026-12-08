@@ -40,7 +40,7 @@ export function ArchivesGedView({ demandes, onOpenPermission }: ArchivesGedViewP
             Archives des permissions certifiées (GED RH)
           </h2>
           <p className="text-xs text-slate-500 m-0 mt-0.5">
-            Documents avec numéro unique, durée de rétention légale de 5 ans et empreinte SHA-256
+            Titres édités, avec leur numéro unique
           </p>
         </div>
 
@@ -75,7 +75,6 @@ export function ArchivesGedView({ demandes, onOpenPermission }: ArchivesGedViewP
               <th className="py-3.5 px-4">Collaborateur</th>
               <th className="py-3.5 px-4">Nature & Période</th>
               <th className="py-3.5 px-4">Émis par</th>
-              <th className="py-3.5 px-4">Intégrité SHA-256</th>
               <th className="py-3.5 px-4">Conservation</th>
               <th className="py-3.5 px-4 text-right">Actions</th>
             </tr>
@@ -83,7 +82,7 @@ export function ArchivesGedView({ demandes, onOpenPermission }: ArchivesGedViewP
           <tbody className="divide-y divide-slate-100">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-slate-400 text-xs">
+                <td colSpan={6} className="py-10 text-center text-slate-400 text-xs">
                   Aucun document archivé ne correspond à votre recherche.
                 </td>
               </tr>
@@ -112,13 +111,8 @@ export function ArchivesGedView({ demandes, onOpenPermission }: ArchivesGedViewP
                     <p className="text-[10px] text-slate-400 m-0">
                       {d.documentPermission?.dateEmission
                         ? new Date(d.documentPermission.dateEmission).toLocaleDateString("fr-FR")
-                        : "2026-08-25"}
+                        : "—"}
                     </p>
-                  </td>
-                  <td className="py-3.5 px-4 text-[10px] font-mono text-slate-400">
-                    {d.documentPermission?.hashSha256
-                      ? `${d.documentPermission.hashSha256.substring(0, 14)}...`
-                      : "e3b0c442..."}
                   </td>
                   <td className="py-3.5 px-4">
                     <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200/70 px-2.5 py-0.5 rounded-full">
