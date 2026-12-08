@@ -8,6 +8,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import { useCallback, useEffect, useState } from "react";
 import { joursFeriesApi, type JourFerieApi } from "@/lib/api/joursFeries.api";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
@@ -71,7 +72,7 @@ export default function JoursFeriesPage() {
       setLibelle("");
       await apresModification(`${libelle.trim()} ajouté.`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Le jour férié n'a pas pu être ajouté.");
+      toast.depuisErreur(err, "Le jour férié n'a pas pu être ajouté.");
     } finally {
       setEnvoi(false);
     }
@@ -83,7 +84,7 @@ export default function JoursFeriesPage() {
       await joursFeriesApi.supprimer(j.id);
       await apresModification(`${j.libelle} supprimé.`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Le jour férié n'a pas pu être supprimé.");
+      toast.depuisErreur(err, "Le jour férié n'a pas pu être supprimé.");
     }
   };
 

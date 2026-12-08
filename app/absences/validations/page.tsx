@@ -8,6 +8,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import { PiecesJointesListe } from "@/features/absences/components/PiecesJointesListe";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -93,7 +94,7 @@ export default function ValidationsInboxPage() {
 
   const handleSaveDelegation = async () => {
     if (!selectedInterimId) {
-      alert("Veuillez sélectionner un collaborateur intérimaire.");
+      toast.attention("Veuillez sélectionner un collaborateur intérimaire.");
       return;
     }
     setIsSavingDelegation(true);
@@ -112,7 +113,7 @@ export default function ValidationsInboxPage() {
       );
       setTimeout(() => setActionSuccessMessage(null), 4000);
     } catch (err: any) {
-      alert("Erreur lors de la mise en place de la délégation : " + (err?.message || "Erreur serveur"));
+      toast.attention("Erreur lors de la mise en place de la délégation : " + (err?.message || "Erreur serveur"));
     } finally {
       setIsSavingDelegation(false);
     }
@@ -138,7 +139,7 @@ export default function ValidationsInboxPage() {
       );
       setTimeout(() => setActionSuccessMessage(null), 4000);
     } catch (err: any) {
-      alert("Erreur lors de la révocation : " + (err?.message || "Erreur serveur"));
+      toast.attention("Erreur lors de la révocation : " + (err?.message || "Erreur serveur"));
     } finally {
       setIsRevokingDelegation(false);
     }
@@ -227,20 +228,20 @@ export default function ValidationsInboxPage() {
       setActionSuccessMessage(`Demande ${activeDemande.codeReference} validée avec succès.`);
       setTimeout(() => setActionSuccessMessage(null), 3000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "La validation n'a pas pu être enregistrée.");
+      toast.depuisErreur(err, "La validation n'a pas pu être enregistrée.");
     }
   };
 
   const handleConfirmReject = async () => {
     if (!activeDemande) return;
     if (!rejectMotif.trim()) {
-      alert("Le motif du refus est obligatoire selon la règle de gestion RG-05.");
+      toast.attention("Le motif du refus est obligatoire selon la règle de gestion RG-05.");
       return;
     }
     try {
       await refuserDemande(activeDemande.id, rejectMotif.trim());
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Le retour n'a pas pu être enregistré.");
+      toast.depuisErreur(err, "Le retour n'a pas pu être enregistré.");
       return;
     }
     setIsRejectModalOpen(false);

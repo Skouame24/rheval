@@ -12,6 +12,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import { PiecesJointesListe } from "@/features/absences/components/PiecesJointesListe";
 import { DocumentMission, estDocumentMission, STYLE_IMPRESSION } from "./DocumentMission";
 import React, { useState, useMemo, useEffect } from "react";
@@ -733,7 +734,7 @@ export function MesDemandesContent() {
                     await annulerDemande(demandeToCancel.id);
                     setDemandeToCancel(null);
                   } catch (err) {
-                    alert(err instanceof Error ? err.message : "L'annulation n'a pas pu être enregistrée.");
+                    toast.depuisErreur(err, "L'annulation n'a pas pu être enregistrée.");
                   }
                 }}
                 className="px-3 py-1.5 bg-red-600 hover:bg-red-700 font-bold text-white cursor-pointer"

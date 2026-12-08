@@ -8,6 +8,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import Image from "next/image";
 import { DocumentMission, estDocumentMission, STYLE_IMPRESSION } from "./DocumentMission";
 import React, { useState, useMemo } from "react";
@@ -148,7 +149,7 @@ export function RegistreGedContent() {
                   type="button"
                   onClick={() =>
                     editerPermission(dem.id).catch((err) =>
-                      alert(err instanceof Error ? err.message : "Le titre n'a pas pu être édité.")
+                      toast.depuisErreur(err, "Le titre n'a pas pu être édité.")
                     )
                   }
                   className="px-3 py-1.5 bg-[#F0822A] hover:bg-[#D96F1D] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"

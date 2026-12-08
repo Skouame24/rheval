@@ -7,6 +7,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { demandesApi, employeesApi } from "@/lib/api";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
@@ -211,7 +212,7 @@ function ImportSoldes({ annee, onImporte }: { annee: number; onImporte: (texte: 
         onImporte(`${r.importes} solde(s) importé(s) pour ${annee}.`);
       }
     } catch (e) {
-      alert(e instanceof Error ? e.message : "L'import n'a pas pu être enregistré.");
+      toast.depuisErreur(e, "L'import n'a pas pu être enregistré.");
     } finally {
       setEnvoi(false);
     }
@@ -269,7 +270,7 @@ function FormAjuster({ ligne, annee, onFait }: { ligne: Ligne; annee: number; on
       );
       onFait();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "L'ajustement n'a pas pu être enregistré.");
+      toast.depuisErreur(err, "L'ajustement n'a pas pu être enregistré.");
     } finally {
       setEnvoi(false);
     }
@@ -310,7 +311,7 @@ function FormRecuperation({ ligne, annee, onFait }: { ligne: Ligne; annee: numbe
       await demandesApi.crediterRecuperation(ligne.user.id, Number(joursSaisis.replace(",", ".")), motif.trim(), annee);
       onFait();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Le crédit n'a pas pu être enregistré.");
+      toast.depuisErreur(err, "Le crédit n'a pas pu être enregistré.");
     } finally {
       setEnvoi(false);
     }

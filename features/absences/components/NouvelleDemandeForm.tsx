@@ -9,6 +9,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -469,7 +470,7 @@ export function NouvelleDemandeForm() {
           return ok;
         })
         .map((f) => ({ nom: f.name, taille: `${Math.round(f.size / 1024)} Ko`, fichier: f }));
-      if (refuses.length > 0) alert(`Fichier(s) refusé(s) (PDF, JPG ou PNG de 5 Mo au plus) : ${refuses.join(", ")}`);
+      if (refuses.length > 0) toast.attention(`Fichier(s) refusé(s) (PDF, JPG ou PNG de 5 Mo au plus) : ${refuses.join(", ")}`);
       setFichiersList((prev) => [...prev, ...newFiles].slice(0, 5));
       e.target.value = "";
     }
@@ -662,47 +663,47 @@ export function NouvelleDemandeForm() {
     e.preventDefault();
 
     if (!motif.trim()) {
-      alert(isIntervention ? "Veuillez décrire l'intervention." : "Veuillez indiquer le motif explicite de votre demande.");
+      toast.attention(isIntervention ? "Veuillez décrire l'intervention." : "Veuillez indiquer le motif explicite de votre demande.");
       return;
     }
 
     if (isIntervention && equipeIntervention.length === 0) {
-      alert("Veuillez ajouter au moins un intervenant à l'équipe.");
+      toast.attention("Veuillez ajouter au moins un intervenant à l'équipe.");
       return;
     }
 
     if (isIntervention && !intituleIntervention.trim()) {
-      alert("Veuillez renseigner l'intitulé général de l'intervention.");
+      toast.attention("Veuillez renseigner l'intitulé général de l'intervention.");
       return;
     }
 
     if (isIntervention && !equipeInterventionCategoriesCompletes) {
-      alert("Veuillez indiquer la catégorie de frais de chaque intervenant dont le poste n'est pas reconnu.");
+      toast.attention("Veuillez indiquer la catégorie de frais de chaque intervenant dont le poste n'est pas reconnu.");
       return;
     }
 
     if (isIntervention && !clientProjet.trim()) {
-      alert("Veuillez renseigner le client ou l'établissement.");
+      toast.attention("Veuillez renseigner le client ou l'établissement.");
       return;
     }
 
     if (isIntervention && (!dateDebut || !dateFin || dateFin < dateDebut)) {
-      alert("Veuillez renseigner une période d'intervention valide.");
+      toast.attention("Veuillez renseigner une période d'intervention valide.");
       return;
     }
 
     if (isIntervention && (!Number.isFinite(Number(tarifInterventionJour)) || Number(tarifInterventionJour) <= 0)) {
-      alert("Veuillez renseigner un tarif journalier valide.");
+      toast.attention("Veuillez renseigner un tarif journalier valide.");
       return;
     }
 
     if (motifActif.famille === "MISSIONS" && !isIntervention && !collaborateurMissionId) {
-      alert("Veuillez sélectionner le collaborateur destinataire de l'ordre de mission.");
+      toast.attention("Veuillez sélectionner le collaborateur destinataire de l'ordre de mission.");
       return;
     }
 
     if (motifActif.famille === "MISSIONS" && !isIntervention && !categorieFraisMission) {
-      alert("Veuillez sélectionner la catégorie de frais du destinataire.");
+      toast.attention("Veuillez sélectionner la catégorie de frais du destinataire.");
       return;
     }
 
@@ -712,7 +713,7 @@ export function NouvelleDemandeForm() {
       hasTransportReelIntervention &&
       (!Number.isFinite(Number(fraisDeplacementIntervention)) || Number(fraisDeplacementIntervention) < 0)
     ) {
-      alert("Veuillez saisir un montant valide pour les frais réels de déplacement.");
+      toast.attention("Veuillez saisir un montant valide pour les frais réels de déplacement.");
       return;
     }
 
@@ -723,17 +724,17 @@ export function NouvelleDemandeForm() {
       (Number(forfaitSpecialIntervention) < 10000 ||
         Number(forfaitSpecialIntervention) > 15000)
     ) {
-      alert("Le forfait spécial est réservé aux Agents de maîtrise et doit être compris entre 10 000 et 15 000 FCFA.");
+      toast.attention("Le forfait spécial est réservé aux Agents de maîtrise et doit être compris entre 10 000 et 15 000 FCFA.");
       return;
     }
 
     if (motifActif.impactSolde && !soldeSuffisant && !demandeACorriger) {
-      alert("Votre solde de congés payés acquis est insuffisant pour couvrir cette durée.");
+      toast.attention("Votre solde de congés payés acquis est insuffisant pour couvrir cette durée.");
       return;
     }
 
     if (!engagementHonneur) {
-      alert("Veuillez certifier sur l'honneur l'exactitude des informations saisies.");
+      toast.attention("Veuillez certifier sur l'honneur l'exactitude des informations saisies.");
       return;
     }
 
@@ -802,8 +803,15 @@ export function NouvelleDemandeForm() {
         }
       }
       if (nonEnvoyes.length > 0) {
-        alert(`Votre demande est enregistrée, mais certains justificatifs n'ont pas été envoyés : ${nonEnvoyes.join(" ; ")}`);
+        toast.attention(`Votre demande est enregistrée, mais certains justificatifs n'ont pas été envoyés : ${nonEnvoyes.join(" ; ")}`);
       }
+
+      toast.succes(
+        demandeACorriger
+          ? "Votre demande corrigée a été renvoyée pour validation."
+          : "Votre demande a été transmise. Vous serez prévenu à chaque étape.",
+        demandeACorriger ? "Demande renvoyée" : "Demande envoyée",
+      );
 
       // Retour dans l'univers du type réellement envoyé (mission → espace missions)
       router.push(
@@ -813,7 +821,7 @@ export function NouvelleDemandeForm() {
       );
     } catch (err: unknown) {
       console.error("[NouvelleDemandePage] Erreur:", err);
-      alert(err instanceof Error ? err.message : "Erreur lors de la transmission de la demande.");
+      toast.depuisErreur(err, "Erreur lors de la transmission de la demande.");
     } finally {
       setIsSubmitting(false);
     }
