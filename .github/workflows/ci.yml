@@ -1,0 +1,29 @@
+# Contrôle automatique du portail : à chaque push, types, lint et build.
+# Un push qui casse les types ou le build est signalé sur GitHub avant d'arriver sur un serveur.
+name: Controle automatique
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Installation
+        run: npm ci
+      - name: Types
+        run: npx tsc --noEmit -p .
+      - name: Lint (indicatif, avertissements anciens en cours de résorption)
+        run: npm run lint
+        continue-on-error: true
+      - name: Build
+        run: npm run build
