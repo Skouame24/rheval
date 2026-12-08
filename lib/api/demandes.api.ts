@@ -257,7 +257,8 @@ export function transformBackendDemande(b: any): DemandeRHItem {
       nomOriginal: pj.nomFichier || pj.nomOriginal || "Document.pdf",
       taille: `${Math.round((pj.tailleOctets || 1024) / 1024)} Ko`,
       typeMime: pj.mimeType || pj.typeMime || "application/pdf",
-      urlFichier: pj.cheminFichier,
+      // Téléchargement via le proxy authentifié (contrôle d'accès fait par l'API)
+      urlFichier: `/api/proxy/demandes-rh/pieces-jointes/${encodeURIComponent(pj.id)}`,
       dateUpload: pj.createdAt || new Date().toISOString(),
     })),
     historique: combinedHist,
@@ -303,6 +304,22 @@ export const demandesApi = {
   async resoumettreDemande(id: string, payload: CreateDemandeInput): Promise<DemandeRHItem> {
     const raw = await client.put<any>(`/demandes-rh/${id}/resoumettre`, payload);
     return transformBackendDemande(raw);
+  },
+
+  // Pièce justificative (PDF, JPG, PNG — 5 Mo au plus), envoyée après la création de la demande
+  async envoyerPieceJointe(id: string, fichier: File): Promise<void> {
+    const formulaire = new FormData();
+    formulaire.append("fichier", fichier, fichier.name);
+    const res = await fetch(`/api/proxy/demandes-rh/${encodeURIComponent(id)}/pieces-jointes`, {
+      method: "POST",
+      body: formulaire,
+    });
+    if (!res.ok) {
+      const corps = await res.json().catch(() => null);
+      throw new Error(
+        (typeof corps?.message === "string" && corps.message) || `Le fichier « ${fichier.name} » n'a pas pu être envoyé.`,
+      );
+    }
   },
 
   // Annulation

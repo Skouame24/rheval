@@ -433,7 +433,8 @@ export function NouvelleDemandeForm() {
   const [motif, setMotif] = useState("");
   const [adresseContact, setAdresseContact] = useState("");
   const [engagementHonneur, setEngagementHonneur] = useState(false);
-  const [fichiersList, setFichiersList] = useState<Array<{ nom: string; taille: string }>>([]);
+  // Justificatifs choisis : envoyés au serveur après l'enregistrement de la demande
+  const [fichiersList, setFichiersList] = useState<Array<{ nom: string; taille: string; fichier: File }>>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -460,11 +461,17 @@ export function NouvelleDemandeForm() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      const newFiles = Array.from(e.target.files).map((f) => ({
-        nom: f.name,
-        taille: `${Math.round(f.size / 1024)} Ko`,
-      }));
-      setFichiersList((prev) => [...prev, ...newFiles]);
+      const refuses: string[] = [];
+      const newFiles = Array.from(e.target.files)
+        .filter((f) => {
+          const ok = ["application/pdf", "image/jpeg", "image/png"].includes(f.type) && f.size <= 5 * 1024 * 1024;
+          if (!ok) refuses.push(f.name);
+          return ok;
+        })
+        .map((f) => ({ nom: f.name, taille: `${Math.round(f.size / 1024)} Ko`, fichier: f }));
+      if (refuses.length > 0) alert(`Fichier(s) refusé(s) (PDF, JPG ou PNG de 5 Mo au plus) : ${refuses.join(", ")}`);
+      setFichiersList((prev) => [...prev, ...newFiles].slice(0, 5));
+      e.target.value = "";
     }
   };
 
@@ -777,10 +784,25 @@ export function NouvelleDemandeForm() {
         contratRattachement: isIntervention ? contratRattachement.trim() || undefined : undefined,
       };
 
+      let idDemande: string;
       if (demandeACorriger) {
         await resoumettreDemande(demandeACorriger.id, demandeEnvoyee);
+        idDemande = demandeACorriger.id;
       } else {
-        await addDemande(demandeEnvoyee);
+        idDemande = (await addDemande(demandeEnvoyee)).id;
+      }
+
+      // Justificatifs : envoyés une fois la demande enregistrée (un échec n'annule pas la demande)
+      const nonEnvoyes: string[] = [];
+      for (const f of fichiersList) {
+        try {
+          await demandesApi.envoyerPieceJointe(idDemande, f.fichier);
+        } catch (errFichier) {
+          nonEnvoyes.push(errFichier instanceof Error ? errFichier.message : f.nom);
+        }
+      }
+      if (nonEnvoyes.length > 0) {
+        alert(`Votre demande est enregistrée, mais certains justificatifs n'ont pas été envoyés : ${nonEnvoyes.join(" ; ")}`);
       }
 
       // Retour dans l'univers du type réellement envoyé (mission → espace missions)
@@ -1881,7 +1903,7 @@ export function NouvelleDemandeForm() {
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileChange}
-                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                accept=".pdf,.png,.jpg,.jpeg"
                 multiple
                 className="hidden"
               />

@@ -12,6 +12,7 @@
 
 "use client";
 
+import { PiecesJointesListe } from "@/features/absences/components/PiecesJointesListe";
 import { DocumentMission, estDocumentMission, STYLE_IMPRESSION } from "./DocumentMission";
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
@@ -813,6 +814,8 @@ export function MesDemandesContent() {
                   &ldquo;{selectedDemande.motif}&rdquo;
                 </p>
               </div>
+
+              <PiecesJointesListe demande={selectedDemande} />
 
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">

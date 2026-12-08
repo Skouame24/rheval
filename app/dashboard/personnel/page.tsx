@@ -22,6 +22,23 @@ export default function SalariesRhPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  // Import complet de l'annuaire Microsoft 365 (tout le personnel, avec postes, services et managers)
+  const [synchro, setSynchro] = useState(false);
+  const [messageSynchro, setMessageSynchro] = useState<{ ok: boolean; texte: string } | null>(null);
+
+  const synchroniserAnnuaire = async () => {
+    setSynchro(true);
+    setMessageSynchro(null);
+    try {
+      const r = await employeesApi.syncEntraDirectory();
+      setMessageSynchro({ ok: true, texte: r.message });
+      await fetchData();
+    } catch (err) {
+      setMessageSynchro({ ok: false, texte: err instanceof Error ? err.message : "Synchronisation impossible." });
+    } finally {
+      setSynchro(false);
+    }
+  };
 
   const [selectedFicheModal, setSelectedFicheModal] = useState<EvaluationCycle | null>(null);
   const [selectedProfil, setSelectedProfil] = useState<any | null>(null);
@@ -112,6 +129,22 @@ export default function SalariesRhPage() {
           }}
         />
 
+        {messageSynchro && (
+          <p
+            style={{
+              margin: 0,
+              padding: "10px 14px",
+              fontSize: 13,
+              fontWeight: 600,
+              color: messageSynchro.ok ? "#1F6B45" : "#A3261C",
+              background: messageSynchro.ok ? "#ECFDF3" : "#FEF2F2",
+              border: `1px solid ${messageSynchro.ok ? "#A7F3D0" : "#FECACA"}`,
+            }}
+          >
+            {messageSynchro.texte}
+          </p>
+        )}
+
         {/* Header avec switch de vue flexible & barre de recherche */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
           <PageHeader
@@ -139,6 +172,24 @@ export default function SalariesRhPage() {
             >
               <ArrowPathIcon size={14} />
               Actualiser
+            </button>
+
+            <button
+              onClick={synchroniserAnnuaire}
+              disabled={synchro}
+              title="Importer tout le personnel depuis Microsoft 365 (postes, services, managers)"
+              style={{
+                padding: "8px 14px",
+                background: "#F0822A",
+                border: "1px solid #F0822A",
+                fontSize: 13,
+                fontWeight: 700,
+                color: "#FFFFFF",
+                cursor: synchro ? "wait" : "pointer",
+                opacity: synchro ? 0.6 : 1,
+              }}
+            >
+              {synchro ? "Synchronisation…" : "Synchroniser l’annuaire Microsoft"}
             </button>
 
             {/* Toggle Vue Cartes / Vue Tableau */}

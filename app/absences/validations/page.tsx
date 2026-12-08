@@ -8,6 +8,7 @@
 
 "use client";
 
+import { PiecesJointesListe } from "@/features/absences/components/PiecesJointesListe";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -644,6 +645,8 @@ export default function ValidationsInboxPage() {
                     &ldquo;{activeDemande.motif.split("||INTERVENTION_META:")[0]}&rdquo;
                   </p>
                 </div>
+
+                <PiecesJointesListe demande={activeDemande} />
 
                 <div>
                   <span className="text-slate-400 text-[10px] block mb-1">
