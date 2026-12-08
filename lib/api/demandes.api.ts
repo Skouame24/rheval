@@ -361,10 +361,11 @@ export const demandesApi = {
           pris,
           solde: restants,
         },
+        // Calculé à partir des demandes de permission de l'année (voir AbsencesContext)
         permissionsAnnuelles: {
           quotaTotal: 10,
-          prises: Math.min(pris, 10),
-          solde: Math.max(0, 10 - pris),
+          prises: 0,
+          solde: 10,
         },
         recuperations: {
           acquises: Number(s?.reliquatN1 || 0),

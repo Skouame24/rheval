@@ -7,13 +7,12 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
+import { cleDate, jourFerie } from "@/lib/utils/joursFeries";
 
-// Jours fériés officiels
-const JOURS_FERIES: Record<string, string> = {
-  "2026-11-01": "Toussaint",
-  "2026-11-15": "Journée Nationale de la Paix",
-  "2026-12-25": "Noël",
-  "2027-01-01": "Jour de l'An",
+// Jours fériés : calculés pour l'année affichée (même règle que le décompte du serveur)
+const ferieDe = (dateStr: string): string | null => {
+  const [a, m, j] = dateStr.split("-").map(Number);
+  return jourFerie(new Date(a, m - 1, j));
 };
 
 // Données d'absences complètes avec dates précises
@@ -176,7 +175,7 @@ export function AbsencesPlanning({ mode }: { mode: "CONGES" | "MISSIONS" }) {
       isCurrentMonth: true,
       dateStr: dayStr,
       isWeekend: new Date(currentYear, currentMonth, d).getDay() === 0 || new Date(currentYear, currentMonth, d).getDay() === 6,
-      ferie: JOURS_FERIES[dayStr] || null,
+      ferie: ferieDe(dayStr),
     });
   }
 
@@ -350,8 +349,8 @@ export function AbsencesPlanning({ mode }: { mode: "CONGES" | "MISSIONS" }) {
           <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-slate-100 text-xs">
             {allCalendarCells.map((cell, index) => {
               const events = getEventsForDate(cell.dateStr);
-              const isToday = cell.dateStr === "2026-11-04"; // Repère temporel actuel de la démo
-              const isFerie = JOURS_FERIES[cell.dateStr];
+              const isToday = cell.dateStr === cleDate(new Date());
+              const isFerie = ferieDe(cell.dateStr);
 
               return (
                 <div
@@ -361,7 +360,7 @@ export function AbsencesPlanning({ mode }: { mode: "CONGES" | "MISSIONS" }) {
                       setActiveDayDetail({
                         dateStr: cell.dateStr,
                         events,
-                        ferie: isFerie,
+                        ferie: isFerie ?? undefined,
                       });
                     }
                   }}

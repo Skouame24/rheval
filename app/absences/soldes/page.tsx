@@ -7,13 +7,11 @@
 
 "use client";
 
-import React, { useState, useMemo } from "react";
-import Link from "next/link";
+import React, { useMemo } from "react";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
 
 export default function SoldesCongesPage() {
   const { currentPersona, soldeConges, myDemandes, isLoading } = useAbsences();
-  const [selectedYear, setSelectedYear] = useState(2026);
 
   const totalAcquis = soldeConges.joursAcquis;
   const totalPris = soldeConges.joursPris;
@@ -24,37 +22,44 @@ export default function SoldesCongesPage() {
   const pctAttente = totalAcquis > 0 ? (totalEnAttente / totalAcquis) * 100 : 0;
   const pctRestant = totalAcquis > 0 ? (totalRestant / totalAcquis) * 100 : 100;
 
-  // Calcul dynamique des mouvements depuis les demandes réelles
+  // Mouvements de l'exercice, du plus récent au plus ancien : droits acquis, puis chaque
+  // congé validé ou en cours (les demandes annulées ou refusées ne comptent pas)
   const mouvements = useMemo(() => {
-    const list = [];
-    const running = soldeConges.joursRestants;
+    const annee = soldeConges.annee;
+    const VALIDES = ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"];
+    const EN_COURS = ["EN_VALIDATION_N1", "EN_VALIDATION_DRH", "EN_VALIDATION_DG", "RETOURNEE_EMPLOYE"];
+    const conges = myDemandes
+      .filter(
+        (d) =>
+          d.typeDemande === "CONGES_ANNUELS" &&
+          d.dateDebut.startsWith(String(annee)) &&
+          (VALIDES.includes(d.statut) || EN_COURS.includes(d.statut))
+      )
+      .sort((x, y) => x.dateDebut.localeCompare(y.dateDebut));
 
-    for (const d of myDemandes) {
-      if (d.typeDemande === "CONGES_ANNUELS") {
-        list.push({
-          date: d.dateCreation ? d.dateCreation.split("T")[0] : "2026-10-01",
-          nature: `Demande de congés (${d.nombreJoursOuvres}j)`,
-          reference: d.codeReference,
-          variation: -Number(d.nombreJoursOuvres),
-          soldeApres: running,
-          operateur:
-            d.statut === "APPROUVEE" || d.statut === "PERMISSION_EDITEE"
-              ? "Direction / DRH"
-              : "Système (En cours)",
-        });
-      }
+    let solde = Number(soldeConges.joursAcquis);
+    const list = [
+      {
+        date: `${annee}-01-01`,
+        nature: "Droits annuels de congés payés",
+        reference: `ACQUIS-${annee}`,
+        variation: Number(soldeConges.joursAcquis),
+        soldeApres: solde,
+        operateur: "Droits de l'exercice",
+      },
+    ];
+    for (const d of conges) {
+      solde = Math.round((solde - Number(d.nombreJoursOuvres)) * 10) / 10;
+      list.push({
+        date: d.dateDebut,
+        nature: `Congé du ${d.dateDebut.split("-").reverse().join("/")} au ${d.dateFin.split("-").reverse().join("/")}`,
+        reference: d.codeReference,
+        variation: -Number(d.nombreJoursOuvres),
+        soldeApres: solde,
+        operateur: VALIDES.includes(d.statut) ? "Congé validé" : "Réservé (en cours de validation)",
+      });
     }
-
-    list.push({
-      date: `${soldeConges.annee || 2026}-01-01`,
-      nature: "Droits annuels légaux de congés payés",
-      reference: `ACQUIS-${soldeConges.annee || 2026}`,
-      variation: +soldeConges.joursAcquis,
-      soldeApres: soldeConges.joursAcquis,
-      operateur: "Clôture Paie DRH / Agilly",
-    });
-
-    return list;
+    return list.reverse();
   }, [myDemandes, soldeConges]);
 
   return (
@@ -77,14 +82,9 @@ export default function SoldesCongesPage() {
           <div className="px-3 py-1.5 bg-orange-50/60 border border-orange-200 text-slate-800 font-bold">
             Matricule : <span className="font-mono text-[#C25E00]">{currentPersona.matricule}</span>
           </div>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="px-3 py-1.5 bg-white border border-slate-300 font-bold text-slate-900 focus:outline-none cursor-pointer"
-          >
-            <option value={2026}>Exercice 2026</option>
-            <option value={2025}>Exercice 2025</option>
-          </select>
+          <span className="px-3 py-1.5 bg-white border border-slate-300 font-bold text-slate-900">
+            Exercice {soldeConges.annee}
+          </span>
         </div>
       </div>
 
@@ -298,7 +298,7 @@ export default function SoldesCongesPage() {
                 <th className="py-2.5 px-4">Réf. Document</th>
                 <th className="py-2.5 px-4 text-right">Variation</th>
                 <th className="py-2.5 px-4 text-right">Nouveau Solde</th>
-                <th className="py-2.5 px-4">Opérateur / Valideur</th>
+                <th className="py-2.5 px-4">Statut</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

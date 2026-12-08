@@ -24,7 +24,10 @@ import {
   calculerFraisMissionClient,
   inferMissionFeeCategory,
 } from "@/lib/api/missions.api";
-import { employeesApi } from "@/lib/api";
+import { employeesApi, demandesApi, mapFrontendTypeToBackend } from "@/lib/api";
+import { estJourOuvre } from "@/lib/utils/joursFeries";
+import { useAuth } from "@/contexts/AuthContext";
+import type { TypeDemandeConfig } from "@/types/absences.types";
 import type { User } from "@/types";
 
 export interface BaremeMission {
@@ -481,8 +484,11 @@ export function NouvelleDemandeForm() {
       return { joursOuvres: 0.5, joursCalendaires: 1 };
     }
     if (!dateDebut || !dateFin) return { joursOuvres: 0, joursCalendaires: 0 };
-    const start = new Date(dateDebut);
-    const end = new Date(dateFin);
+    // Dates locales (et non UTC) pour reconnaître correctement week-ends et jours fériés
+    const [ad, md, jd] = dateDebut.split("-").map(Number);
+    const [af, mf, jf] = dateFin.split("-").map(Number);
+    const start = new Date(ad, md - 1, jd);
+    const end = new Date(af, mf - 1, jf);
     if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) {
       return { joursOuvres: 0, joursCalendaires: 0 };
     }
@@ -492,8 +498,7 @@ export function NouvelleDemandeForm() {
     const cur = new Date(start);
     while (cur <= end) {
       countCal++;
-      const day = cur.getDay();
-      if (day !== 0 && day !== 6) {
+      if (estJourOuvre(cur)) {
         countOuvres++;
       }
       cur.setDate(cur.getDate() + 1);
@@ -513,8 +518,33 @@ export function NouvelleDemandeForm() {
 
   const soldeSuffisant = soldeRestantApres >= 0;
 
-  // Circuit applicable
-  const circuitCourt = motifActif.famille === "PERMISSIONS" && joursOuvres <= 2;
+  // Circuit de validation : configuration réelle du type de demande (paramétrée par la RH)
+  const { user } = useAuth();
+  const [typesConfig, setTypesConfig] = useState<TypeDemandeConfig[]>([]);
+  useEffect(() => {
+    let actif = true;
+    demandesApi
+      .getTypesDemande()
+      .then((types) => {
+        if (actif) setTypesConfig(Array.isArray(types) ? types : []);
+      })
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, []);
+  const configType = typesConfig.find((t) => t.code === mapFrontendTypeToBackend(typeDemande));
+  const etapesCircuit = useMemo(() => {
+    if (!configType) return [];
+    const etapes: string[] = [];
+    // Sans responsable connu, le serveur passe directement à l'étape suivante
+    if (configType.workflowN1 && user?.managerId) etapes.push("Avis du responsable (N+1)");
+    if (configType.workflowDrh) etapes.push("Contrôle de la Direction des Ressources Humaines");
+    if (configType.workflowDg && (configType.seuilDgJours === 0 || joursOuvres > configType.seuilDgJours)) {
+      etapes.push(motifActif.famille === "MISSIONS" ? "Signature de l'ordre de mission (Direction Générale)" : "Accord de la Direction Générale");
+    }
+    return etapes;
+  }, [configType, user?.managerId, joursOuvres, motifActif.famille]);
 
   // ── MOTEUR OFFICIEL DE CALCUL AUTOMATIQUE DES FRAIS DE MISSION (CI & INTERNATIONAL) ──
   const calculMission = useMemo(() => {
@@ -2165,28 +2195,26 @@ export function NouvelleDemandeForm() {
               Circuit de validation prévu
             </span>
             <div className="flex flex-col gap-2 mt-1">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="w-5 h-5 rounded-full bg-[#F0822A] text-white font-black flex items-center justify-center text-[10px] shadow-xs">1</span>
-                <span className="font-bold text-slate-900">Avis Responsable N+1</span>
-              </div>
-              <div className="ml-2.5 h-2.5 border-l-2 border-orange-300" />
-              <div className="flex items-center gap-2 text-xs">
-                <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-[10px]">2</span>
-                <span className="text-slate-700 font-medium">
-                  {motifActif.famille === "MISSIONS" ? "Visa Budgétaire & Caisse (Finance / DAF)" : "Vérification Direction RH"}
+              {etapesCircuit.length === 0 && (
+                <span className="text-xs text-slate-500">
+                  {configType ? "Approbation directe, sans visa intermédiaire." : "Chargement du circuit…"}
                 </span>
-              </div>
-              {!circuitCourt && (
-                <>
-                  <div className="ml-2.5 h-2.5 border-l-2 border-slate-200" />
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-[10px]">3</span>
-                    <span className="text-slate-700 font-medium">
-                      {motifActif.famille === "MISSIONS" ? "Signature Ordre de Mission (DG)" : "Accord final de la Direction"}
-                    </span>
-                  </div>
-                </>
               )}
+              {etapesCircuit.map((etape, i) => (
+                <React.Fragment key={etape}>
+                  {i > 0 && <div className="ml-2.5 h-2.5 border-l-2 border-slate-200" />}
+                  <div className="flex items-center gap-2 text-xs">
+                    <span
+                      className={`w-5 h-5 rounded-full font-bold flex items-center justify-center text-[10px] ${
+                        i === 0 ? "bg-[#F0822A] text-white shadow-xs" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                    <span className={i === 0 ? "font-bold text-slate-900" : "text-slate-700 font-medium"}>{etape}</span>
+                  </div>
+                </React.Fragment>
+              ))}
             </div>
           </div>
           )}

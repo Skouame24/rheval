@@ -341,6 +341,27 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
     });
   }, [demandes, currentPersona, user]);
 
+  // Permissions de l'année (quota légal de 10 jours) : jours des demandes de permission
+  // validées ou en cours, et non les congés payés
+  const soldeAffiche = useMemo<SoldeCongesInfo>(() => {
+    const quota = 10;
+    const prises = myDemandes
+      .filter(
+        (d) =>
+          d.typeDemande.startsWith("PERMISSION") &&
+          d.dateDebut.startsWith(String(soldeConges.annee)) &&
+          !["ANNULEE", "REFUSEE_DEFINITIVEMENT"].includes(d.statut)
+      )
+      .reduce((total, d) => total + Number(d.nombreJoursOuvres || 0), 0);
+    return {
+      ...soldeConges,
+      repartition: {
+        ...soldeConges.repartition,
+        permissionsAnnuelles: { quotaTotal: quota, prises, solde: Math.max(0, quota - prises) },
+      },
+    };
+  }, [soldeConges, myDemandes]);
+
   // Demandes en attente d'arbitrage selon le rôle actif
   const pendingForCurrentRoleDemandes = useMemo(() => {
     switch (currentPersona.role) {
@@ -498,7 +519,7 @@ export function AbsencesProvider({ children }: { children: React.ReactNode }) {
       value={{
         currentPersona,
         demandes,
-        soldeConges,
+        soldeConges: soldeAffiche,
         kpis,
         statsServices,
         repartitionTypes,
