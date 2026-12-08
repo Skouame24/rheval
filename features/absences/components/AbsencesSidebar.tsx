@@ -221,27 +221,6 @@ export function AbsencesSidebar() {
           </Link>
         </div>
 
-        {/* Sélecteur d'univers : on sait toujours où l'on est */}
-        <div className="px-3 pt-3">
-          <div className="grid grid-cols-2 p-0.5 bg-slate-100 border border-slate-200 text-[11px] font-bold">
-            {(["CONGES", "MISSIONS"] as const).map((u) => {
-              const actif = univers === u;
-              return (
-                <Link
-                  key={u}
-                  href={ROUTES_UNIVERS[u].accueil}
-                  aria-current={actif ? "page" : undefined}
-                  className={`text-center py-1.5 transition-colors ${
-                    actif ? "bg-white text-[#C25E00] shadow-2xs" : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  {u === "CONGES" ? "Congés" : "Missions"}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-
         <nav className="p-3 flex flex-col gap-4 overflow-y-auto max-h-[calc(100vh-180px)] mt-1">
           {navSections.map((section, sIdx) => (
             <div key={sIdx} className="flex flex-col gap-1">
