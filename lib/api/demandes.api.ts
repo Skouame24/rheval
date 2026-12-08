@@ -58,6 +58,8 @@ function mapBackendTypeToFrontend(backendCode: string): TypeDemandeRH {
       return "MISSION_DEPLACEMENT";
     case "INTERVENTION_TERRAIN":
       return "INTERVENTION_TERRAIN";
+    case "RECUPERATION":
+      return "RECUPERATION";
     case "PERMISSION_ABSENCE":
     default:
       return "PERMISSION_EXCEPTIONNELLE";
@@ -75,6 +77,8 @@ export function mapFrontendTypeToBackend(frontendType: string): string {
       return "ORDRE_MISSION";
     case "INTERVENTION_TERRAIN":
       return "INTERVENTION_TERRAIN";
+    case "RECUPERATION":
+      return "RECUPERATION";
     case "PERMISSION_MARIAGE":
     case "PERMISSION_NAISSANCE":
     case "PERMISSION_DECES":
@@ -367,10 +371,11 @@ export const demandesApi = {
           prises: 0,
           solde: 10,
         },
+        // Jours crédités par la RH et jours des demandes de récupération (calculés par le serveur)
         recuperations: {
-          acquises: Number(s?.reliquatN1 || 0),
-          prises: 0,
-          solde: Number(s?.reliquatN1 || 0),
+          acquises: Number(s?.recuperations?.acquises || 0),
+          prises: Number(s?.recuperations?.prises || 0),
+          solde: Number(s?.recuperations?.solde || 0),
         },
       },
     };
@@ -382,13 +387,39 @@ export const demandesApi = {
   },
 
   // Liste globale de tous les soldes pour RH
-  async getTousLesSoldes(): Promise<any[]> {
-    return client.get<any[]>("/soldes-conges/tous");
+  async getTousLesSoldes(annee?: number): Promise<any[]> {
+    return client.get<any[]>(`/soldes-conges/tous${annee ? `?annee=${annee}` : ""}`, { bypassCache: true });
   },
 
-  // Ajustement manuel solde (RH)
-  async ajusterSolde(salarieId: string, payload: { champ: string; valeur: number; motif: string }): Promise<any> {
-    return client.put(`/soldes-conges/collaborateur/${salarieId}/ajuster`, payload);
+  // Ajustement des droits d'un salarié (RH), tracé dans l'historique
+  async ajusterSolde(
+    salarieId: string,
+    payload: { joursAcquis: number; reliquatN1?: number; motif: string },
+    annee?: number,
+  ): Promise<any> {
+    const q = annee ? `?annee=${annee}` : "";
+    return client.put(`/soldes-conges/collaborateur/${encodeURIComponent(salarieId)}/ajuster${q}`, payload);
+  },
+
+  // Import des soldes réels (lignes « e-mail ; jours acquis ; reliquat » collées depuis Excel)
+  async importerSoldes(texte: string, annee?: number): Promise<{ importes: number; inconnus: string[]; invalides: string[] }> {
+    return client.post("/soldes-conges/import", { texte, annee });
+  },
+
+  // Historique des ajustements et imports d'un salarié
+  async historiqueSolde(salarieId: string, annee?: number): Promise<any[]> {
+    const q = annee ? `?annee=${annee}` : "";
+    return client.get<any[]>(`/soldes-conges/collaborateur/${encodeURIComponent(salarieId)}/historique${q}`, { bypassCache: true });
+  },
+
+  // Récupérations : crédits d'un salarié, et crédit de jours gagnés (RH)
+  async creditsRecuperation(salarieId: string, annee?: number): Promise<any[]> {
+    const q = annee ? `?annee=${annee}` : "";
+    return client.get<any[]>(`/soldes-conges/collaborateur/${encodeURIComponent(salarieId)}/recuperations${q}`, { bypassCache: true });
+  },
+  async crediterRecuperation(salarieId: string, jours: number, motif: string, annee?: number): Promise<any> {
+    const q = annee ? `?annee=${annee}` : "";
+    return client.post(`/soldes-conges/collaborateur/${encodeURIComponent(salarieId)}/recuperations${q}`, { jours, motif });
   },
 
   // Récupérer tous les types de demande avec leur configuration de workflow

@@ -7,6 +7,7 @@
 import { useState, useEffect } from "react";
 import { WorkflowStepper } from "@/components/shared/WorkflowStepper";
 import { useAuth } from "@/contexts/AuthContext";
+import { useEstSecondNiveau } from "@/features/evaluation/hooks/useEstSecondNiveau";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
 import { FileSpreadsheetIcon } from "@/components/ui/Icons";
 
@@ -203,6 +204,7 @@ export function FicheEvaluationModal({
 
   // On n'est restreint en collaborateur "soi-même" (lecture seule) QUE si on est explicitement
   // en auto-évaluation (isAutoEvaluationMode) ou si l'utilisateur connecté est le salarié de la fiche
+  const estN2DuSalarie = useEstSecondNiveau(fetchedEval?.salarie?.id || effectiveDossier?.id);
   const isCollabHimself = Boolean(
     isAutoEvaluationMode ||
     propRole === "SALARIE" ||
@@ -397,12 +399,8 @@ export function FicheEvaluationModal({
     currentStatut === "EN_ATTENTE_N2" ||
     isArbitrageStatut
   );
-  const canEditN2 = !readOnly && !isFicheCloturee && isN2EvalOpen && !isCollabHimself && (
-    effectiveRole === "N2" ||
-    effectiveRole === "ADMIN" ||
-    effectiveRole === "DRH" ||
-    propRole === "N2"
-  );
+  // Seul le vrai N+2 du salarié (ou le PDG) valide à l'étape Direction : même règle que l'API
+  const canEditN2 = !readOnly && !isFicheCloturee && isN2EvalOpen && !isCollabHimself && estN2DuSalarie;
 
   // 3. RH : ne peut valider ou arbitrer QUE si le statut est VALIDATION_DRH, ARBITRAGE, ARBITRAGE_RH ou EN_ATTENTE_RH et NON clôturé
   const isRHEvalOpen = !isFicheCloturee && (currentStatut === "VALIDATION_DRH" || currentStatut === "ARBITRAGE" || currentStatut === "ARBITRAGE_RH" || currentStatut === "EN_ATTENTE_RH");

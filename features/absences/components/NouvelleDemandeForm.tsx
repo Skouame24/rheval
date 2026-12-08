@@ -103,6 +103,16 @@ export const MOTIFS_CATALOGUE: MotifConfig[] = [
     justificatifRequis: false,
   },
   {
+    id: "RECUPERATION",
+    famille: "CONGES",
+    titre: "Récupération (repos compensateur)",
+    sousTitre: "Repos accordé en compensation d'heures supplémentaires, d'un week-end ou d'un jour férié travaillé",
+    badgeLegal: "Jours crédités",
+    decompteLabel: "Décompté de vos jours de récupération (et non de vos congés payés)",
+    impactSolde: false,
+    justificatifRequis: false,
+  },
+  {
     id: "CONGES_MALADIE",
     famille: "CONGES",
     titre: "Congé maladie (Arrêt de travail)",

@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useEstSecondNiveau } from "@/features/evaluation/hooks/useEstSecondNiveau";
 import { objectivesApi } from "@/lib/api/objectives.api";
 import { cyclesApi } from "@/lib/api/cycles.api";
 import { ScaleIcon, TrashIcon, TargetIcon, CheckCircleIcon, AlertTriangleIcon } from "@/components/ui/Icons";
@@ -69,6 +70,8 @@ export function ModalDefinirObjectifs({
   // Si readOnly est explicitement passé -> lecture seule
   // Si le statut n'est plus FIXATION_OBJECTIFS -> les objectifs ont été transmis, lecture seule pour le manager
   const isSelf = Boolean(user?.id && salariedId && user.id === salariedId);
+  // Seul le vrai N+2 du salarié (ou le PDG) peut valider à l'étape Direction : même règle que l'API
+  const estN2DuSalarie = useEstSecondNiveau(salariedId);
   const isStatusAlreadySubmitted = Boolean(statut && statut !== "FIXATION_OBJECTIFS");
   const canEdit = !isSelf && !readOnly && !isStatusAlreadySubmitted;
 
@@ -772,7 +775,7 @@ export function ModalDefinirObjectifs({
                 <span className="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold inline-flex items-center gap-2">
                   <span>⏳ Objectifs transmis — En attente de validation Direction (N+2)</span>
                 </span>
-              ) : (role === "N2" || role === "DRH" || role === "ADMIN" || user?.role === "N2" || user?.role === "DRH" || user?.role === "ADMIN") ? (
+              ) : estN2DuSalarie ? (
                 /* Le Directeur N+2 valide ou demande révision */
                 <div className="flex items-center gap-2">
                   <button
