@@ -4,17 +4,16 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { caisseApi, type EntreeJournal } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
-import { Carte, Chargement, TitrePage } from "@/features/caisse/components/Elements";
+import { Carte, Chargement } from "@/features/caisse/components/Elements";
 import { dateFr } from "@/features/caisse/utils";
 
-export default function JournalCaisse() {
+export function OngletJournal() {
   const [liste, setListe] = useState<EntreeJournal[] | null>(null);
   useEffect(() => {
     caisseApi.journal().then(setListe).catch((e) => toast.depuisErreur(e, "Le journal n'a pas pu être chargé."));
   }, []);
   return (
     <div>
-      <TitrePage titre="Journal d'audit" sousTitre="Toutes les actions, horodatées, avec leur auteur et leur adresse. Le journal ne peut être ni modifié ni effacé." />
       <Carte>
         {!liste ? <Chargement /> : (
           <div className="overflow-x-auto">

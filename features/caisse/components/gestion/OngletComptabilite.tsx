@@ -3,11 +3,11 @@
 import React, { useEffect, useState } from "react";
 import { caisseApi, type DemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
-import { Bouton, Carte, Chargement, TableauDemandes, TitrePage } from "@/features/caisse/components/Elements";
+import { Bouton, Carte, Chargement, TableauDemandes } from "@/features/caisse/components/Elements";
 
 const champ = "border border-slate-300 bg-white px-3 py-2 text-sm";
 
-export default function ComptabiliteCaisse() {
+export function OngletComptabilite() {
   const annee = new Date().getFullYear();
   const [du, setDu] = useState(`${annee}-01-01`);
   const [au, setAu] = useState(new Date().toISOString().slice(0, 10));
@@ -28,7 +28,6 @@ export default function ComptabiliteCaisse() {
 
   return (
     <div>
-      <TitrePage titre="Comptabilité & export" sousTitre="Dossiers à comptabiliser et export des écritures (CSV lisible par Excel), en attendant le connecteur vers le logiciel comptable." />
       <Carte titre="Export des écritures" className="mb-4">
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-600">Du<input type="date" className={champ} value={du} onChange={(e) => setDu(e.target.value)} /></label>

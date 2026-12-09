@@ -3,10 +3,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { caisseApi, type DemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
-import { Carte, Chargement, TableauDemandes, TitrePage } from "@/features/caisse/components/Elements";
+import { Carte, Chargement, TableauDemandes } from "@/features/caisse/components/Elements";
 import { STATUT } from "@/features/caisse/utils";
 
-export default function ToutesDemandesCaisse() {
+export function OngletDemandes() {
   const [liste, setListe] = useState<DemandeCaisse[] | null>(null);
   const [type, setType] = useState("");
   const [statut, setStatut] = useState("");
@@ -26,7 +26,6 @@ export default function ToutesDemandesCaisse() {
   const champ = "border border-slate-300 bg-white px-3 py-2 text-sm";
   return (
     <div>
-      <TitrePage titre="Toutes les demandes" sousTitre="Selon vos droits : toutes les demandes pour les rôles financiers, sinon les vôtres et celles de votre équipe." />
       <div className="flex flex-wrap gap-2 mb-4">
         <input className={`${champ} flex-1 min-w-48`} placeholder="Référence, demandeur, motif…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className={champ} value={type} onChange={(e) => setType(e.target.value)}>

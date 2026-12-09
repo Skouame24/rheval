@@ -1,19 +1,28 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { caisseApi, type TypeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse, useCaisse } from "@/features/caisse/CaisseContext";
 import { Bouton, Carte, TitrePage } from "@/features/caisse/components/Elements";
-import { LIBELLE_TYPE, fcfa } from "@/features/caisse/utils";
+import { EXPLICATION_TYPE, LIBELLE_TYPE, fcfa } from "@/features/caisse/utils";
 
 const FORMATS = ["application/pdf", "image/jpeg", "image/png"];
 
-export default function NouvelleDemandeCaisse() {
+export default function NouvelleDemandeCaissePage() {
+  return (
+    <React.Suspense fallback={null}>
+      <NouvelleDemandeCaisse />
+    </React.Suspense>
+  );
+}
+
+function NouvelleDemandeCaisse() {
   const router = useRouter();
   const { profil } = useCaisse();
-  const [type, setType] = useState<TypeCaisse>("DEPENSE");
+  const type: TypeCaisse = useSearchParams().get("type") === "AVANCE" ? "AVANCE" : "DEPENSE";
   const [montant, setMontant] = useState("");
   const [motif, setMotif] = useState("");
   const [beneficiaire, setBeneficiaire] = useState("");
@@ -71,30 +80,13 @@ export default function NouvelleDemandeCaisse() {
 
   return (
     <div className="max-w-3xl">
-      <TitrePage titre="Nouvelle demande de caisse" sousTitre="Le circuit de validation est appliqué automatiquement : Supérieur, Trésorerie, DFC, Direction Générale." />
+      <TitrePage
+        titre={type === "DEPENSE" ? "Faire payer une facture par la caisse" : "Demander une avance de caisse"}
+        sousTitre={EXPLICATION_TYPE[type]}
+        action={<Link href={`/caisse/nouvelle?type=${type === "DEPENSE" ? "AVANCE" : "DEPENSE"}`} className="text-xs font-bold text-[#C25E00] hover:underline">Je voulais plutôt : {LIBELLE_TYPE[type === "DEPENSE" ? "AVANCE" : "DEPENSE"]}</Link>}
+      />
       <Carte>
         <div className="flex flex-col gap-5">
-          <div>
-            <p className="text-xs font-bold text-slate-700 mb-2">Type de demande</p>
-            <div className="grid sm:grid-cols-2 gap-2">
-              {(["DEPENSE", "AVANCE"] as TypeCaisse[]).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setType(t)}
-                  className={`text-left p-3 border ${type === t ? "border-[#F0822A] bg-orange-50" : "border-slate-200 bg-white hover:border-slate-300"}`}
-                >
-                  <p className="font-bold text-sm">{LIBELLE_TYPE[t]}</p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {t === "DEPENSE"
-                      ? "Paiement d'une dépense déjà justifiée (facture, reçu). Justificatifs obligatoires."
-                      : "Fonds remis avant la dépense, sans justificatif au départ."}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="grid sm:grid-cols-2 gap-4">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-slate-700">Montant (FCFA)</span>
@@ -102,22 +94,22 @@ export default function NouvelleDemandeCaisse() {
               {montantOk && <span className="text-xs text-slate-500">{fcfa(montantNombre)}</span>}
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-slate-700">Bénéficiaire (si différent de vous)</span>
+              <span className="text-xs font-bold text-slate-700">Qui reçoit l’argent ? <span className="font-normal text-slate-400">(laissez vide si c’est vous)</span></span>
               <input className={champ} placeholder="Nom du bénéficiaire" value={beneficiaire} onChange={(e) => setBeneficiaire(e.target.value)} maxLength={200} />
             </label>
           </div>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-slate-700">Motif</span>
-            <textarea className={`${champ} min-h-24`} placeholder="Objet de la dépense ou de l'avance" value={motif} onChange={(e) => setMotif(e.target.value)} maxLength={1000} />
+            <span className="text-xs font-bold text-slate-700">Pour quoi faire ?</span>
+            <textarea className={`${champ} min-h-24`} placeholder={type === "DEPENSE" ? "Ex. Achat de fournitures de bureau chez…" : "Ex. Frais de déplacement pour la mission à…"} value={motif} onChange={(e) => setMotif(e.target.value)} maxLength={1000} />
           </label>
 
           <div>
             <p className="text-xs font-bold text-slate-700 mb-1">
-              Justificatifs {type === "DEPENSE" ? <span className="text-red-600">(obligatoires)</span> : <span className="text-slate-400 font-normal">(facultatifs)</span>}
+              {type === "DEPENSE" ? <>La facture ou le reçu <span className="text-red-600">(obligatoire)</span></> : <>Documents utiles <span className="text-slate-400 font-normal">(facultatif)</span></>}
             </p>
             <label className="block border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 cursor-pointer hover:border-[#F0822A] bg-slate-50">
-              Ajouter des fichiers (PDF, JPG, PNG · 5 Mo max)
+              Cliquez pour ajouter un fichier ou une photo (PDF, JPG, PNG · 5 Mo max)
               <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { ajouterFichiers(e.target.files); e.target.value = ""; }} />
             </label>
             {fichiers.length > 0 && (
@@ -133,12 +125,14 @@ export default function NouvelleDemandeCaisse() {
           </div>
 
           <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 p-3">
-            Supérieur hiérarchique : <span className="font-bold text-slate-700">{profil?.superieur?.nom ?? "non renseigné (la demande ira directement à la Trésorerie)"}</span>
+            Votre demande sera validée par{" "}
+            <span className="font-bold text-slate-700">{profil?.superieur?.nom ? `${profil.superieur.nom} (votre responsable)` : "la Trésorerie (aucun responsable connu)"}</span>
+            , puis la Trésorerie, la DFC et la Direction Générale. Vous serez prévenu à chaque étape.
           </div>
 
           <div className="flex flex-wrap gap-2 justify-end">
-            <Bouton variante="secondaire" disabled={envoi} onClick={() => enregistrer(false)}>Enregistrer en brouillon</Bouton>
-            <Bouton disabled={envoi} onClick={() => enregistrer(true)}>{envoi ? "Envoi…" : "Soumettre pour validation"}</Bouton>
+            <Bouton variante="secondaire" disabled={envoi} onClick={() => enregistrer(false)}>Garder en brouillon</Bouton>
+            <Bouton disabled={envoi} onClick={() => enregistrer(true)}>{envoi ? "Envoi…" : "Envoyer ma demande"}</Bouton>
           </div>
         </div>
       </Carte>

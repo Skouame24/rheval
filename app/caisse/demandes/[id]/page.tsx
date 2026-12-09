@@ -5,14 +5,16 @@ import { useParams } from "next/navigation";
 import { caisseApi, type Caisse, type DetailDemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse } from "@/features/caisse/CaisseContext";
-import { BadgeStatut, Bouton, Carte, Chargement, SuiviCircuit, TitrePage } from "@/features/caisse/components/Elements";
+import { Bouton, Carte, Chargement, Parcours } from "@/features/caisse/components/Elements";
+import { useCaisse } from "@/features/caisse/CaisseContext";
 import { PieceCaisse } from "@/features/caisse/components/PieceCaisse";
-import { LIBELLE_ROLE, LIBELLE_TYPE, dateFr, fcfa } from "@/features/caisse/utils";
+import { LIBELLE_ROLE, LIBELLE_TYPE, dateFr, fcfa, phraseStatut } from "@/features/caisse/utils";
 
 const champ = "w-full border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#F0822A]";
 
 export default function DetailDemandeCaissePage() {
   const { id } = useParams<{ id: string }>();
+  const { profil } = useCaisse();
   const [d, setD] = useState<DetailDemandeCaisse | null>(null);
   const [introuvable, setIntrouvable] = useState(false);
   const [occupe, setOccupe] = useState(false);
@@ -76,17 +78,24 @@ export default function DetailDemandeCaissePage() {
 
   return (
     <div>
-      <TitrePage
-        titre={`${LIBELLE_TYPE[d.type]} · ${d.reference}`}
-        sousTitre={`Saisie par ${d.demandeurNom ?? "—"} le ${dateFr(d.createdAt)}`}
-        action={<BadgeStatut statut={d.statut} />}
-      />
+      <div className="bg-white border border-slate-200 p-5 mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#C25E00]">{LIBELLE_TYPE[d.type]} · {d.reference}</p>
+            <h1 className="text-xl font-black tracking-tight mt-1">{d.motif}</h1>
+            <p className="text-sm text-slate-500 mt-1">Demandé par {d.demandeurNom ?? "—"} le {dateFr(d.createdAt)}</p>
+          </div>
+          <p className="text-2xl font-black whitespace-nowrap">{fcfa(d.montant)}</p>
+        </div>
+        <p className="mt-4 text-base font-semibold text-slate-800">{phraseStatut(d, profil?.id)}</p>
+        <div className="mt-4"><Parcours d={d} /></div>
+      </div>
 
       {d.statut === "RETOURNEE" && dernierRefus && (
         <div className="mb-4 border border-red-300 bg-red-50 p-4 text-sm text-red-800">
-          <p className="font-bold">Retournée par {LIBELLE_ROLE[dernierRefus.role] ?? dernierRefus.role} ({dernierRefus.valideurNom ?? "—"})</p>
+          <p className="font-bold">Refusée par {dernierRefus.valideurNom ?? "—"} ({LIBELLE_ROLE[dernierRefus.role] ?? dernierRefus.role})</p>
           <p className="mt-1">Motif : {dernierRefus.motif}</p>
-          <p className="mt-1 text-xs">Corrigez la demande si besoin, puis soumettez-la de nouveau.</p>
+          <p className="mt-1 text-xs">Corrigez ce qui est demandé (bouton « Corriger »), puis cliquez sur « Renvoyer ma demande ».</p>
         </div>
       )}
 
@@ -94,12 +103,12 @@ export default function DetailDemandeCaissePage() {
         <div className="lg:col-span-2 flex flex-col gap-4">
           {/* ── Actions permises (calculées par l'API) ── */}
           {d.actions.some((x) => x !== "imprimerPiece") && (
-            <Carte titre="Votre action">
+            <Carte titre="À vous de jouer" className="border-2 border-[#F0822A]">
               <div className="flex flex-col gap-3">
                 {a("decider") && (
                   <div className="flex flex-col gap-2">
                     <p className="text-sm">
-                      Votre décision est attendue en tant que <span className="font-bold">{LIBELLE_ROLE[d.etape?.role ?? ""]}</span>.{" "}
+                      On attend votre validation ({LIBELLE_ROLE[d.etape?.role ?? ""]}). Vérifiez le montant et les justificatifs.{" "}
                       {d.circuit?.regleRefus === "RETOUR_DEMANDEUR"
                         ? "Un refus renvoie la demande au demandeur."
                         : "Un refus renvoie la demande à l'étape de validation précédente."}
@@ -126,14 +135,14 @@ export default function DetailDemandeCaissePage() {
 
                 {a("editerPiece") && (
                   <div className="flex flex-wrap items-center gap-3">
-                    <p className="text-sm flex-1">La demande est approuvée. Éditez la pièce de caisse : un numéro unique lui est attribué.</p>
+                    <p className="text-sm flex-1">Tout le monde a validé. Éditez la pièce de caisse : elle reçoit un numéro unique et s’imprime pour la signature.</p>
                     <Bouton disabled={occupe} onClick={async () => { if (await agir(() => caisseApi.editerPiece(d.id), "Pièce de caisse éditée.", "La pièce n'a pas pu être éditée.")) setVoirPiece(true); }}>Éditer la pièce</Bouton>
                   </div>
                 )}
 
                 {a("decaisser") && (
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm">Remise physique de <span className="font-bold">{fcfa(d.montant)}</span> contre signature du bon de caisse. Le solde est vérifié avant le débit.</p>
+                    <p className="text-sm">Remettez <span className="font-bold">{fcfa(d.montant)}</span> au bénéficiaire et faites-lui signer le bon (en bas de la pièce imprimée). Cliquez ensuite pour enregistrer la sortie d’argent.</p>
                     <div className="grid sm:grid-cols-2 gap-2">
                       <select className={champ} value={caisseId} onChange={(e) => setCaisseId(e.target.value)}>
                         {caisses.length === 0 && <option value="">Aucune caisse active</option>}
@@ -142,14 +151,14 @@ export default function DetailDemandeCaissePage() {
                       <input className={champ} placeholder="Bénéficiaire qui reçoit les fonds" value={beneficiaire} onChange={(e) => setBeneficiaire(e.target.value)} />
                     </div>
                     <div>
-                      <Bouton disabled={occupe || !caisseId} onClick={() => agir(() => caisseApi.decaisser(d.id, { caisseId, beneficiaire }), "Décaissement enregistré.", "Le décaissement n'a pas pu être enregistré.")}>Confirmer la remise des fonds</Bouton>
+                      <Bouton disabled={occupe || !caisseId} onClick={() => agir(() => caisseApi.decaisser(d.id, { caisseId, beneficiaire }), "Décaissement enregistré.", "Le décaissement n'a pas pu être enregistré.")}>J’ai remis l’argent</Bouton>
                     </div>
                   </div>
                 )}
 
                 {a("archiverBon") && (
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm">Scannez le bon de caisse signé et joignez-le : il rattache la remise physique au dossier.</p>
+                    <p className="text-sm">Dernière étape à la caisse : scannez ou photographiez le bon signé et joignez-le au dossier.</p>
                     <label className="inline-block w-fit px-4 py-2 text-sm font-bold bg-[#F0822A] text-white cursor-pointer hover:bg-[#d96f1c]">
                       {occupe ? "Envoi…" : "Joindre le bon signé (PDF, JPG, PNG)"}
                       <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" disabled={occupe}
@@ -160,7 +169,7 @@ export default function DetailDemandeCaissePage() {
 
                 {a("comptabiliser") && (
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm">Comptabilisez {d.type === "DEPENSE" ? "le mouvement de caisse et la facture" : "le mouvement de caisse"}.</p>
+                    <p className="text-sm">Enregistrez {d.type === "DEPENSE" ? "la sortie de caisse et la facture" : "la sortie de caisse"} en comptabilité. Le dossier sera clos.</p>
                     <div className="flex flex-wrap gap-2">
                       <input className={`${champ} max-w-xs`} placeholder="Compte (facultatif)" value={compte} onChange={(e) => setCompte(e.target.value)} />
                       <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.comptabiliser(d.id, compte.trim() || undefined), "Mouvement comptabilisé : dossier clos.", "La comptabilisation n'a pas pu être enregistrée.")}>Comptabiliser</Bouton>
@@ -170,8 +179,8 @@ export default function DetailDemandeCaissePage() {
 
                 {(a("soumettre") || a("annuler") || a("modifier")) && (
                   <div className="flex flex-wrap gap-2">
-                    {a("soumettre") && <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.soumettre(d.id), d.statut === "RETOURNEE" ? "Demande soumise de nouveau." : "Demande transmise pour validation.", "La demande n'a pas pu être soumise.")}>{d.statut === "RETOURNEE" ? "Soumettre de nouveau" : "Soumettre pour validation"}</Bouton>}
-                    {a("modifier") && !edition && <Bouton variante="secondaire" onClick={() => setEdition({ montant: String(d.montant), motif: d.motif, beneficiaire: d.beneficiaire ?? "" })}>Modifier</Bouton>}
+                    {a("soumettre") && <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.soumettre(d.id), d.statut === "RETOURNEE" ? "Demande renvoyée." : "Demande envoyée.", "La demande n'a pas pu être soumise.")}>{d.statut === "RETOURNEE" ? "Renvoyer ma demande" : "Envoyer ma demande"}</Bouton>}
+                    {a("modifier") && !edition && <Bouton variante="secondaire" onClick={() => setEdition({ montant: String(d.montant), motif: d.motif, beneficiaire: d.beneficiaire ?? "" })}>Corriger</Bouton>}
                     {a("annuler") && <Bouton variante="danger" disabled={occupe} onClick={() => { if (window.confirm("Annuler définitivement cette demande ?")) agir(() => caisseApi.annuler(d.id), "Demande annulée.", "La demande n'a pas pu être annulée."); }}>Annuler la demande</Bouton>}
                   </div>
                 )}
@@ -249,9 +258,6 @@ export default function DetailDemandeCaissePage() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <Carte titre="Circuit">
-            <SuiviCircuit d={d} />
-          </Carte>
           <Carte titre="Décisions">
             {d.validations.length === 0 ? (
               <p className="text-sm text-slate-500">Aucune décision pour l’instant.</p>
@@ -267,7 +273,7 @@ export default function DetailDemandeCaissePage() {
               </ul>
             )}
           </Carte>
-          <Carte titre="Historique">
+          <Carte titre="Historique complet">
             <ul className="flex flex-col gap-1.5 text-xs">
               {d.journal.map((j) => (
                 <li key={j.id}>

@@ -80,3 +80,65 @@ export function montantEnLettres(n: number): string {
 }
 
 export const ACTIONS_EN_ATTENTE = ["decider", "editerPiece", "decaisser", "archiverBon", "comptabiliser"];
+
+// ── Langage clair : une phrase pour dire où en est le dossier ──
+
+interface DossierResume {
+  statut: string;
+  type: string;
+  superieurNom?: string | null;
+  demandeurId?: string;
+  etape?: { role: string } | null;
+  circuit?: { roleAval?: string } | null;
+}
+
+const QUI: Record<string, string> = {
+  TRESORIER: "la Trésorerie",
+  DFC: "la Direction Financière (DFC)",
+  DG: "la Direction Générale",
+};
+
+/** Où en est le dossier, dit simplement. `moi` = l'utilisateur qui regarde. */
+export function phraseStatut(d: DossierResume, moi?: string): string {
+  const pourMoi = !!moi && d.demandeurId === moi;
+  const caisse = d.circuit?.roleAval === "COMPTABLE" ? "la comptabilité" : "la caisse";
+  switch (d.statut) {
+    case "BROUILLON":
+      return pourMoi ? "Brouillon : votre demande n'est pas encore envoyée." : "Brouillon, pas encore envoyé.";
+    case "RETOURNEE":
+      return pourMoi ? "Renvoyée : corrigez-la puis renvoyez-la." : "Renvoyée au demandeur pour correction.";
+    case "APPROUVEE":
+      return `Accordée. ${caisse.charAt(0).toUpperCase()}${caisse.slice(1)} prépare la pièce de caisse.`;
+    case "PIECE_EDITEE":
+      return pourMoi ? "Prête : passez à la caisse retirer l'argent." : "Pièce prête : l'argent peut être remis.";
+    case "FONDS_DECAISSES":
+      return "Argent remis. Le bon signé doit être scanné et archivé.";
+    case "BON_ARCHIVE":
+      return "Bon archivé. En attente de comptabilisation.";
+    case "COMPTABILISEE":
+      return "Terminé : dossier comptabilisé et archivé.";
+    case "ANNULEE":
+      return "Demande annulée.";
+  }
+  if (d.statut.startsWith("EN_VALIDATION")) {
+    const role = d.etape?.role ?? "";
+    const qui = role === "SUPERIEUR" ? (d.superieurNom ? `${d.superieurNom} (responsable)` : "le responsable") : QUI[role] ?? "le valideur";
+    return `En attente de la validation de ${qui}.`;
+  }
+  return d.statut;
+}
+
+/** Ce que l'utilisateur doit faire sur un dossier de sa liste « À faire » */
+export function actionAttendue(statut: string): { cle: string; libelle: string } {
+  if (statut.startsWith("EN_VALIDATION")) return { cle: "decider", libelle: "Valider ou refuser" };
+  if (statut === "APPROUVEE") return { cle: "editerPiece", libelle: "Éditer la pièce de caisse" };
+  if (statut === "PIECE_EDITEE") return { cle: "decaisser", libelle: "Remettre l'argent" };
+  if (statut === "FONDS_DECAISSES") return { cle: "archiverBon", libelle: "Joindre le bon signé" };
+  if (statut === "BON_ARCHIVE") return { cle: "comptabiliser", libelle: "Comptabiliser" };
+  return { cle: "voir", libelle: "Ouvrir" };
+}
+
+export const EXPLICATION_TYPE: Record<string, string> = {
+  AVANCE: "Vous avez besoin d'argent avant d'engager une dépense (achat, déplacement…).",
+  DEPENSE: "Vous avez une facture ou un reçu à faire payer par la caisse.",
+};

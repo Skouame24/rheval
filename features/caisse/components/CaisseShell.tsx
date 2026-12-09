@@ -27,27 +27,21 @@ export function CaisseShell({ children }: { children: React.ReactNode }) {
   const finance = aRole("TRESORIER", "DFC", "DG", "CAISSIER", "COMPTABLE", "ADMIN_CAISSE", "AUDITEUR");
   const sections: Array<{ titre: string; liens: Lien[] }> = [
     {
-      titre: "Mes demandes",
+      titre: "Pour moi",
       liens: [
-        { label: "Tableau de bord", href: "/caisse", visible: true },
-        { label: "Nouvelle demande", href: "/caisse/nouvelle", visible: true },
+        { label: "Accueil", href: "/caisse", visible: true },
         { label: "Mes demandes", href: "/caisse/demandes", visible: true },
       ],
     },
     {
-      titre: "Traitement",
-      liens: [
-        { label: "À traiter", href: "/caisse/a-traiter", badge: aTraiter || undefined, visible: true },
-        { label: "Toutes les demandes", href: "/caisse/toutes", visible: finance || !!profil },
-      ],
+      titre: "Ce que je dois traiter",
+      liens: [{ label: "À faire", href: "/caisse/a-faire", badge: aTraiter || undefined, visible: true }],
     },
     {
       titre: "Finance",
       liens: [
-        { label: "Caisses & mouvements", href: "/caisse/caisses", visible: finance },
-        { label: "Comptabilité & export", href: "/caisse/comptabilite", visible: aRole("COMPTABLE", "DFC", "ADMIN_CAISSE", "AUDITEUR") },
-        { label: "Paramètres & rôles", href: "/caisse/parametres", visible: aRole("ADMIN_CAISSE", "DFC", "AUDITEUR") },
-        { label: "Journal d'audit", href: "/caisse/journal", visible: aRole("ADMIN_CAISSE", "DFC", "AUDITEUR") },
+        { label: "Gestion de la caisse", href: "/caisse/gestion", visible: finance },
+        { label: "Réglages", href: "/caisse/reglages", visible: aRole("ADMIN_CAISSE", "DFC", "AUDITEUR") },
       ],
     },
   ];
@@ -118,7 +112,7 @@ export function CaisseShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">
           {erreur && !chargement ? (
             <div className="bg-white border border-red-200 p-6 text-sm text-red-700">
-              <p className="font-bold mb-1">Application indisponible</p>
+              <p className="font-bold mb-1">L’application Pièces de caisse ne répond pas</p>
               <p>{erreur}</p>
             </div>
           ) : (

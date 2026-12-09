@@ -34,7 +34,15 @@ export function CaisseProvider({ children }: { children: React.ReactNode }) {
       setATraiter(liste.length);
       setErreur(null);
     } catch (e) {
-      setErreur(messageErreur(e, "L'application Pièces de caisse est indisponible."));
+      const statut = e && typeof e === "object" && "statusCode" in e ? Number((e as { statusCode: unknown }).statusCode) : 0;
+      // 404 : le serveur n'a pas encore la mise à jour ; 503 : la base caisse n'est pas configurée
+      setErreur(
+        statut === 404
+          ? "Le serveur n'a pas encore reçu la mise à jour de l'application. Prévenez l'administrateur : le serveur doit être mis à jour puis redémarré."
+          : statut === 503
+            ? "L'application n'est pas encore configurée sur ce serveur (base de données de la caisse). Prévenez l'administrateur."
+            : messageErreur(e, "L'application Pièces de caisse ne répond pas."),
+      );
     } finally {
       setChargement(false);
     }

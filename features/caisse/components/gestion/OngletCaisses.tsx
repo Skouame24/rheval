@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { caisseApi, type Caisse, type MouvementCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { useCaisse } from "@/features/caisse/CaisseContext";
-import { Bouton, Carte, Chargement, TitrePage } from "@/features/caisse/components/Elements";
+import { Bouton, Carte, Chargement } from "@/features/caisse/components/Elements";
 import { dateFr, fcfa } from "@/features/caisse/utils";
 
 const champ = "border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#F0822A]";
 
-export default function CaissesPage() {
+export function OngletCaisses() {
   const { aRole } = useCaisse();
   const [caisses, setCaisses] = useState<Caisse[] | null>(null);
   const [choisie, setChoisie] = useState("");
@@ -64,7 +64,6 @@ export default function CaissesPage() {
 
   return (
     <div>
-      <TitrePage titre="Caisses & mouvements" sousTitre="Soldes, approvisionnements et décaissements. Chaque sortie est débitée après contrôle du solde disponible." />
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
         {caisses.map((c) => (
           <button key={c.id} onClick={() => setChoisie(c.id)} className={`text-left bg-white border p-4 ${c.id === choisie ? "border-[#F0822A]" : "border-slate-200"}`}>
