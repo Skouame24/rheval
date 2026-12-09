@@ -59,7 +59,7 @@ export function AbsencesSidebar() {
       title: isMissionArea ? "Espace missions" : "Espace congés & permissions",
       items: [
         {
-          label: isMissionArea ? "Tableau de bord missions" : "Tableau de bord congés",
+          label: isMissionArea ? "Tableau de bord" : "Tableau de bord congés",
           href: isMissionArea ? "/absences/missions" : "/absences",
           icon: (
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -70,22 +70,8 @@ export function AbsencesSidebar() {
             </svg>
           ),
         },
-        ...(isMissionArea
-          ? [
-              {
-                label: "Nouvel ordre de mission",
-                href: "/absences/missions/nouvelle?type=MISSION_DEPLACEMENT&univers=MISSIONS",
-                icon: (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="2" y="7" width="20" height="14" />
-                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                  </svg>
-                ),
-              },
-            ]
-          : []),
         {
-          label: isMissionArea ? "Mes missions" : "Mes demandes",
+          label: "Mes demandes",
           href: isMissionArea ? "/absences/missions/demandes" : "/absences/demandes",
           icon: (
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

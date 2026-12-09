@@ -15,9 +15,9 @@ import { ROUTES_UNIVERS, appartientAUnivers, universDepuisChemin } from "@/featu
 
 const TITLES: [string, string][] = [
   ["/absences/missions/planning", "Agenda des missions"],
-  ["/absences/missions/nouvelle", "Nouvel ordre de mission"],
-  ["/absences/missions/demandes", "Mes missions"],
-  ["/absences/missions/historique", "Historique des missions"],
+  ["/absences/missions/nouvelle", "Nouvelle demande"],
+  ["/absences/missions/demandes", "Mes demandes"],
+  ["/absences/missions/historique", "Historique"],
   ["/absences/missions/registre", "Registre des missions"],
   ["/absences/missions/validations", "Missions à valider"],
   ["/absences/missions/workflows", "Circuits & Workflows"],

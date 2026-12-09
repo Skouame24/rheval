@@ -254,7 +254,7 @@ export function MesDemandesContent({ vue = "actives" }: { vue?: "actives" | "his
   const [documentOuvert, setDocumentOuvert] = useState<DemandeRHItem | null>(null);
   const formatDateFr = dateFr;
 
-  const libelleMes = univers === "MISSIONS" ? "Mes missions" : "Mes congés & permissions";
+  const libelleMes = "Mes demandes";
   const lienNouvelle =
     univers === "MISSIONS"
       ? "/absences/missions/nouvelle?type=MISSION_DEPLACEMENT&univers=MISSIONS"
@@ -293,7 +293,7 @@ export function MesDemandesContent({ vue = "actives" }: { vue?: "actives" | "his
             {historique ? "Demandes en cours" : "Voir l'historique"}
           </Link>
           <Link href={lienNouvelle} className="bg-[#F0822A] hover:bg-[#D96F1D] text-white font-black text-xs py-2 px-4">
-            {univers === "MISSIONS" ? "+ Nouvel ordre de mission" : "+ Nouvelle demande"}
+            + Nouvelle demande
           </Link>
         </div>
       </div>
