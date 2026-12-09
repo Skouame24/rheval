@@ -120,7 +120,7 @@ export const FAQ: EntreeFaq[] = [
     question: "Comment faire un ordre de mission ?",
     motsCles: ["ordre de mission", "mission", "deplacement", "voyage", "partir en mission", "frais de mission", "deplacement professionnel"],
     reponse:
-      "Dans **Missions & Interventions**, cliquez sur **Nouvelle mission** et renseignez la destination, les dates, l'objet et les frais prévus.\n\nL'ordre de mission suit ensuite son circuit de validation, puis le document officiel est généré et archivé.",
+      "Dans **Missions & Interventions**, ouvrez **Mes demandes**, cliquez sur **+ Nouvelle demande** et choisissez **Ordre de mission**. Renseignez le collaborateur, la destination, les dates et l'objet : les frais sont calculés selon le barème de la note de service 092/2026.\n\nL'ordre de mission suit ensuite son circuit de validation, puis le document officiel est généré et archivé.",
     actions: [{ label: "Nouvel ordre de mission", href: "/absences/missions/nouvelle?type=MISSION_DEPLACEMENT&univers=MISSIONS" }],
     liees: ["intervention", "suivre-demande"],
   },
@@ -130,7 +130,7 @@ export const FAQ: EntreeFaq[] = [
     question: "Comment déclarer une intervention terrain ?",
     motsCles: ["intervention", "terrain", "technicien", "site client", "declarer intervention"],
     reponse:
-      "Dans **Missions & Interventions**, choisissez **Intervention terrain** : indiquez le site, le collaborateur, les dates et la nature de l'intervention.",
+      "Dans **Missions & Interventions**, ouvrez **Mes demandes**, cliquez sur **+ Nouvelle demande** et choisissez **Intervention** : indiquez l'équipe, le client, le lieu, les dates et la nature de l'intervention.",
     actions: [{ label: "Nouvelle intervention", href: "/absences/missions/nouvelle?type=INTERVENTION_TERRAIN&univers=MISSIONS" }],
     liees: ["ordre-mission"],
   },

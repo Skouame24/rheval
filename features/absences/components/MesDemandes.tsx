@@ -437,7 +437,7 @@ export function MesDemandesContent({ vue = "actives" }: { vue?: "actives" | "his
                 </button>
               ) : !historique && portee === "moi" ? (
                 <Link href={lienNouvelle} className="font-bold text-[#C25E00] hover:underline">
-                  {univers === "MISSIONS" ? "Créer un ordre de mission" : "Faire une demande"}
+                  Faire une demande
                 </Link>
               ) : null}
             </div>

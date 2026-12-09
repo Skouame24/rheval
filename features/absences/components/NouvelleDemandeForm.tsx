@@ -270,8 +270,8 @@ export const MOTIFS_CATALOGUE: MotifConfig[] = [
   {
     id: "MISSION_DEPLACEMENT",
     famille: "MISSIONS",
-    titre: "Ordre de mission & intervention",
-    sousTitre: "Intervention sur site client, mission province/international ou astreinte",
+    titre: "Ordre de mission",
+    sousTitre: "Déplacement professionnel d'un collaborateur",
     badgeLegal: "Professionnel",
     decompteLabel: "Période de mission professionnelle (prise en charge Agilly)",
     impactSolde: false,
@@ -824,9 +824,9 @@ export function NouvelleDemandeForm() {
               {demandeACorriger
                 ? `Corriger la demande ${demandeACorriger.codeReference}`
                 : isIntervention
-                ? "Nouvelle Fiche d'Intervention Technique"
+                ? "Nouvelle intervention"
                 : univers === "MISSIONS"
-                ? "Nouvel Ordre de Mission"
+                ? "Nouvel ordre de mission"
                 : univers === "CONGES"
                   ? `Nouvelle demande de ${familleActive === "PERMISSIONS" ? "permission" : "congé"}`
                   : "Nouvelle demande d'absence ou mission"}
@@ -897,6 +897,40 @@ export function NouvelleDemandeForm() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Colonne gauche (8 cols) : Saisie du dossier */}
         <div className="lg:col-span-8 bg-white border border-slate-200 p-6 flex flex-col gap-5 text-xs shadow-2xs">
+          {/* Missions : choix entre ordre de mission et intervention */}
+          {univers === "MISSIONS" && !demandeACorriger && (
+            <fieldset>
+              <legend className="block text-slate-900 font-bold mb-1.5">Que voulez-vous déclarer ?</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup">
+                {([
+                  { id: "MISSION_DEPLACEMENT", titre: "Ordre de mission", aide: "Déplacement d'un collaborateur hors de son lieu de travail." },
+                  { id: "INTERVENTION_TERRAIN", titre: "Intervention", aide: "Intervention d'une équipe chez un client ou sur un site." },
+                ] as const).map((o) => {
+                  const actif = typeDemande === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={actif}
+                      onClick={() => {
+                        setTypeDemande(o.id);
+                        router.replace(`${pathname}?type=${o.id}&univers=MISSIONS`, { scroll: false });
+                      }}
+                      className={`text-left p-3 border-2 transition-colors ${actif ? "border-[#F0822A] bg-orange-50" : "border-slate-200 bg-white hover:border-slate-400"}`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className={`w-3.5 h-3.5 rounded-full border-2 ${actif ? "border-[#F0822A] bg-[#F0822A] shadow-[inset_0_0_0_2px_#fff]" : "border-slate-400"}`} />
+                        <span className="text-[13px] font-bold text-slate-900">{o.titre}</span>
+                      </span>
+                      <span className="block mt-1 pl-5.5 text-[11px] text-slate-600">{o.aide}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+
           {/* Menu déroulant du motif précis */}
           {univers !== "MISSIONS" ? (
           <div>

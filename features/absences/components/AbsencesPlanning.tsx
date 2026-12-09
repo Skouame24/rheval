@@ -257,7 +257,7 @@ export function AbsencesPlanning({ mode }: { mode: "CONGES" | "MISSIONS" }) {
             }
             className="bg-gradient-to-r from-[#F0822A] to-[#D96F1D] hover:from-[#D96F1D] hover:to-[#B95914] text-white text-xs font-black px-3.5 py-1.5 transition-all shadow-sm hover:shadow-md"
           >
-            {mode === "MISSIONS" ? "+ Créer un ordre de mission" : "+ Demander un congé"}
+            {mode === "MISSIONS" ? "+ Nouvelle demande" : "+ Demander un congé"}
           </Link>
         </div>
       </div>

@@ -365,9 +365,9 @@ export function AbsencesDashboard({ mode }: { mode: "CONGES" | "MISSIONS" }) {
               >
                 <div>
                   <div className="w-6 h-0.5 bg-[#F0822A] mb-3" />
-                  <span className="text-xs font-bold text-slate-900 block">Ordre de Mission & Intervention</span>
+                  <span className="text-xs font-bold text-slate-900 block">Ordre de mission</span>
                   <span className="text-[11px] text-slate-500 leading-tight block mt-1">
-                    Intervention site client, province ou international • Validation budgétaire
+                    Déplacement d'un collaborateur hors de son lieu de travail
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#F0822A] mt-4">
@@ -382,9 +382,9 @@ export function AbsencesDashboard({ mode }: { mode: "CONGES" | "MISSIONS" }) {
               >
                 <div>
                   <div className="w-6 h-0.5 bg-slate-600 mb-3" />
-                  <span className="text-xs font-bold text-slate-900 block">Intervention Technique sur Site</span>
+                  <span className="text-xs font-bold text-slate-900 block">Intervention</span>
                   <span className="text-[11px] text-slate-500 leading-tight block mt-1">
-                    Installation, datacenter, maintenance client ou astreinte
+                    Intervention d'une équipe chez un client ou sur un site
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 mt-4">
