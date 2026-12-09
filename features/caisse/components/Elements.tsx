@@ -10,7 +10,7 @@ import React from "react";
 import Link from "next/link";
 import type { DemandeCaisse } from "@/lib/api/caisse.api";
 import { LIBELLE_TYPE, STATUT, dateFr, fcfa, phraseStatut } from "../utils";
-import { IconeBillets, IconeFacture } from "./Icones";
+import { IconeBillets, IconeFacture, IconeRemboursement } from "./Icones";
 
 export function BadgeStatut({ statut }: { statut: string }) {
   const s = STATUT[statut] ?? { libelle: statut, classe: "bg-slate-100 text-slate-700 border-slate-300" };
@@ -123,7 +123,7 @@ export function CarteDossier({ d, moi, montrerDemandeur = false, pied }: { d: De
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex gap-3 min-w-0">
           <div className="w-10 h-10 shrink-0 flex items-center justify-center bg-orange-50 text-[#F0822A] border border-orange-100">
-            {d.type === "AVANCE" ? <IconeBillets /> : <IconeFacture />}
+            {d.type === "AVANCE" ? <IconeBillets /> : d.type === "REMBOURSEMENT" ? <IconeRemboursement /> : <IconeFacture />}
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#C25E00]">{LIBELLE_TYPE[d.type]}</p>

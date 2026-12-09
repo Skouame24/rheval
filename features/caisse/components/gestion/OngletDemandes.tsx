@@ -32,6 +32,7 @@ export function OngletDemandes() {
           <option value="">Tous les types</option>
           <option value="AVANCE">Avances</option>
           <option value="DEPENSE">Dépenses</option>
+          <option value="REMBOURSEMENT">Remboursements</option>
         </select>
         <select className={champ} value={statut} onChange={(e) => setStatut(e.target.value)}>
           <option value="">Tous les statuts</option>

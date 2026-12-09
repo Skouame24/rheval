@@ -7,7 +7,18 @@ import { caisseApi, type TypeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse, useCaisse } from "@/features/caisse/CaisseContext";
 import { Bouton, Carte, TitrePage } from "@/features/caisse/components/Elements";
-import { EXPLICATION_TYPE, LIBELLE_TYPE, fcfa } from "@/features/caisse/utils";
+import { EXPLICATION_TYPE, JUSTIFICATIF_OBLIGATOIRE, LIBELLE_TYPE, fcfa } from "@/features/caisse/utils";
+
+const TITRE: Record<TypeCaisse, string> = {
+  DEPENSE: "Faire payer une facture par la caisse",
+  AVANCE: "Demander une avance de caisse",
+  REMBOURSEMENT: "Me faire rembourser une dépense",
+};
+const EXEMPLE_MOTIF: Record<TypeCaisse, string> = {
+  DEPENSE: "Ex. Achat de fournitures de bureau chez…",
+  AVANCE: "Ex. Frais de déplacement pour la mission à…",
+  REMBOURSEMENT: "Ex. Taxi aller-retour chez le client … le 3 décembre",
+};
 
 const FORMATS = ["application/pdf", "image/jpeg", "image/png"];
 
@@ -22,7 +33,10 @@ export default function NouvelleDemandeCaissePage() {
 function NouvelleDemandeCaisse() {
   const router = useRouter();
   const { profil } = useCaisse();
-  const type: TypeCaisse = useSearchParams().get("type") === "AVANCE" ? "AVANCE" : "DEPENSE";
+  const demande = useSearchParams().get("type");
+  const type: TypeCaisse = demande === "AVANCE" || demande === "REMBOURSEMENT" ? demande : "DEPENSE";
+  const justificatifObligatoire = JUSTIFICATIF_OBLIGATOIRE.includes(type);
+  const autres = (["DEPENSE", "AVANCE", "REMBOURSEMENT"] as TypeCaisse[]).filter((t) => t !== type);
   const [montant, setMontant] = useState("");
   const [motif, setMotif] = useState("");
   const [beneficiaire, setBeneficiaire] = useState("");
@@ -46,7 +60,7 @@ function NouvelleDemandeCaisse() {
   const valider = (soumettre: boolean) => {
     if (!montantOk) return "Saisissez un montant entier en FCFA.";
     if (motif.trim().length < 5) return "Précisez le motif (5 caractères au moins).";
-    if (soumettre && type === "DEPENSE" && fichiers.length === 0) return "Une dépense de caisse doit être accompagnée de ses justificatifs (facture, reçu).";
+    if (soumettre && justificatifObligatoire && fichiers.length === 0) return "Joignez la facture ou le reçu : il est obligatoire pour ce type de demande.";
     return null;
   };
 
@@ -56,7 +70,7 @@ function NouvelleDemandeCaisse() {
     setEnvoi(true);
     let id: string | null = null;
     try {
-      const d = await caisseApi.creer({ type, montant: montant.replace(/\s/g, ""), motif: motif.trim(), beneficiaire: beneficiaire.trim() || undefined });
+      const d = await caisseApi.creer({ type, montant: montant.replace(/\s/g, ""), motif: motif.trim(), beneficiaire: type === "REMBOURSEMENT" ? undefined : beneficiaire.trim() || undefined });
       id = d.id;
       for (const f of fichiers) await caisseApi.joindre(d.id, f);
       if (soumettre) {
@@ -81,32 +95,49 @@ function NouvelleDemandeCaisse() {
   return (
     <div className="max-w-3xl">
       <TitrePage
-        titre={type === "DEPENSE" ? "Faire payer une facture par la caisse" : "Demander une avance de caisse"}
+        titre={TITRE[type]}
         sousTitre={EXPLICATION_TYPE[type]}
-        action={<Link href={`/caisse/nouvelle?type=${type === "DEPENSE" ? "AVANCE" : "DEPENSE"}`} className="text-xs font-bold text-[#C25E00] hover:underline">Je voulais plutôt : {LIBELLE_TYPE[type === "DEPENSE" ? "AVANCE" : "DEPENSE"]}</Link>}
+        action={
+          <span className="text-xs text-slate-500">
+            Je voulais plutôt :{" "}
+            {autres.map((t, i) => (
+              <React.Fragment key={t}>
+                {i > 0 && " ou "}
+                <Link href={`/caisse/nouvelle?type=${t}`} className="font-bold text-[#C25E00] hover:underline">{LIBELLE_TYPE[t].toLowerCase()}</Link>
+              </React.Fragment>
+            ))}
+          </span>
+        }
       />
       <Carte>
         <div className="flex flex-col gap-5">
           <div className="grid sm:grid-cols-2 gap-4">
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-slate-700">Montant (FCFA)</span>
+              <span className="text-xs font-bold text-slate-700">{type === "REMBOURSEMENT" ? "Montant que vous avez payé (FCFA)" : "Montant (FCFA)"}</span>
               <input className={champ} inputMode="numeric" placeholder="Ex. 150000" value={montant} onChange={(e) => setMontant(e.target.value.replace(/[^\d\s]/g, ""))} />
               {montantOk && <span className="text-xs text-slate-500">{fcfa(montantNombre)}</span>}
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-slate-700">Qui reçoit l’argent ? <span className="font-normal text-slate-400">(laissez vide si c’est vous)</span></span>
-              <input className={champ} placeholder="Nom du bénéficiaire" value={beneficiaire} onChange={(e) => setBeneficiaire(e.target.value)} maxLength={200} />
-            </label>
+            {type === "REMBOURSEMENT" ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-bold text-slate-700">Remboursé à</span>
+                <p className="px-3 py-2 text-sm bg-slate-50 border border-slate-200">{profil?.nom ?? "Vous"} (vous)</p>
+              </div>
+            ) : (
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-bold text-slate-700">Qui reçoit l’argent ? <span className="font-normal text-slate-400">(laissez vide si c’est vous)</span></span>
+                <input className={champ} placeholder="Nom du bénéficiaire" value={beneficiaire} onChange={(e) => setBeneficiaire(e.target.value)} maxLength={200} />
+              </label>
+            )}
           </div>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-slate-700">Pour quoi faire ?</span>
-            <textarea className={`${champ} min-h-24`} placeholder={type === "DEPENSE" ? "Ex. Achat de fournitures de bureau chez…" : "Ex. Frais de déplacement pour la mission à…"} value={motif} onChange={(e) => setMotif(e.target.value)} maxLength={1000} />
+            <span className="text-xs font-bold text-slate-700">{type === "REMBOURSEMENT" ? "Qu’avez-vous payé, quand et pour quel motif professionnel ?" : "Pour quoi faire ?"}</span>
+            <textarea className={`${champ} min-h-24`} placeholder={EXEMPLE_MOTIF[type]} value={motif} onChange={(e) => setMotif(e.target.value)} maxLength={1000} />
           </label>
 
           <div>
             <p className="text-xs font-bold text-slate-700 mb-1">
-              {type === "DEPENSE" ? <>La facture ou le reçu <span className="text-red-600">(obligatoire)</span></> : <>Documents utiles <span className="text-slate-400 font-normal">(facultatif)</span></>}
+              {justificatifObligatoire ? <>La facture ou le reçu <span className="text-red-600">(obligatoire)</span></> : <>Documents utiles <span className="text-slate-400 font-normal">(facultatif)</span></>}
             </p>
             <label className="block border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 cursor-pointer hover:border-[#F0822A] bg-slate-50">
               Cliquez pour ajouter un fichier ou une photo (PDF, JPG, PNG · 5 Mo max)

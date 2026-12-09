@@ -58,3 +58,7 @@ export const IconeFleche = ({ taille = 14, className }: P) => (
 export const IconeAttention = ({ taille = 18, className }: P) => (
   <svg {...base(taille, className)}><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
 );
+/** Flèche retour + billet : remboursement de frais */
+export const IconeRemboursement = ({ taille = 18, className }: P) => (
+  <svg {...base(taille, className)}><path d="M3 7h13a5 5 0 0 1 0 10H8" /><polyline points="7 3 3 7 7 11" /><path d="M8 13l-3 4 3 4" /></svg>
+);

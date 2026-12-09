@@ -5,6 +5,7 @@
 export const LIBELLE_TYPE: Record<string, string> = {
   AVANCE: "Avance de caisse",
   DEPENSE: "Dépense de caisse",
+  REMBOURSEMENT: "Remboursement de frais",
 };
 
 export const LIBELLE_ROLE: Record<string, string> = {
@@ -141,4 +142,8 @@ export function actionAttendue(statut: string): { cle: string; libelle: string }
 export const EXPLICATION_TYPE: Record<string, string> = {
   AVANCE: "Vous avez besoin d'argent avant d'engager une dépense (achat, déplacement…).",
   DEPENSE: "Vous avez une facture ou un reçu à faire payer par la caisse.",
+  REMBOURSEMENT: "Vous avez payé vous-même une dépense professionnelle : la caisse vous rembourse sur justificatif.",
 };
+
+/** Types pour lesquels la facture ou le reçu est exigé dès la demande */
+export const JUSTIFICATIF_OBLIGATOIRE = ["DEPENSE", "REMBOURSEMENT"];

@@ -74,6 +74,7 @@ export default function DetailDemandeCaissePage() {
   const a = (x: string) => d.actions.includes(x);
   const justificatifs = d.fichiers.filter((f) => f.nature === "JUSTIFICATIF");
   const bon = d.fichiers.find((f) => f.nature === "BON");
+  const pieceArchivee = d.fichiers.find((f) => f.nature === "PIECE");
   const dernierRefus = [...d.validations].reverse().find((v) => v.decision === "NON");
 
   return (
@@ -169,7 +170,7 @@ export default function DetailDemandeCaissePage() {
 
                 {a("comptabiliser") && (
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm">Enregistrez {d.type === "DEPENSE" ? "la sortie de caisse et la facture" : "la sortie de caisse"} en comptabilité. Le dossier sera clos.</p>
+                    <p className="text-sm">Enregistrez {d.type === "AVANCE" ? "la sortie de caisse" : "la sortie de caisse et les justificatifs"} en comptabilité. Le dossier sera clos.</p>
                     <div className="flex flex-wrap gap-2">
                       <input className={`${champ} max-w-xs`} placeholder="Compte (facultatif)" value={compte} onChange={(e) => setCompte(e.target.value)} />
                       <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.comptabiliser(d.id, compte.trim() || undefined), "Mouvement comptabilisé : dossier clos.", "La comptabilisation n'a pas pu être enregistrée.")}>Comptabiliser</Bouton>
@@ -238,6 +239,12 @@ export default function DetailDemandeCaissePage() {
                   </label>
                 )}
               </div>
+              {pieceArchivee && (
+                <div>
+                  <p className="text-xs font-bold text-slate-600 mb-1">Pièce de caisse archivée (PDF)</p>
+                  <a href={caisseApi.urlFichier(pieceArchivee.id)} target="_blank" rel="noreferrer" className="text-[#C25E00] font-semibold hover:underline">{pieceArchivee.nomFichier}</a>
+                </div>
+              )}
               {bon && (
                 <div>
                   <p className="text-xs font-bold text-slate-600 mb-1">Bon de caisse signé</p>

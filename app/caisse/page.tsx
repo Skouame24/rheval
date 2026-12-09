@@ -6,7 +6,7 @@ import { caisseApi, type DemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { useCaisse } from "@/features/caisse/CaisseContext";
 import { CarteDossier, Chargement } from "@/features/caisse/components/Elements";
-import { IconeArchive, IconeBillets, IconeFacture, IconeFleche, IconeRetrait, IconeValidation } from "@/features/caisse/components/Icones";
+import { IconeArchive, IconeBillets, IconeFacture, IconeFleche, IconeRemboursement, IconeRetrait, IconeValidation } from "@/features/caisse/components/Icones";
 import { fcfa } from "@/features/caisse/utils";
 
 const CHOIX = [
@@ -28,10 +28,19 @@ const CHOIX = [
     bouton: "Demander une avance",
     icone: <IconeBillets taille={26} />,
   },
+  {
+    type: "REMBOURSEMENT",
+    titre: "Me faire rembourser",
+    sous: "Remboursement de frais",
+    texte: "Vous avez payé vous-même une dépense pour le travail : la caisse vous rembourse.",
+    exemples: ["Taxi, carburant, péage", "Repas ou achat professionnel", "Frais avancés en mission"],
+    bouton: "Me faire rembourser",
+    icone: <IconeRemboursement taille={26} />,
+  },
 ] as const;
 
 const ETAPES = [
-  { icone: <IconeFacture />, titre: "Vous demandez", texte: "Montant, motif et, pour une dépense, la facture." },
+  { icone: <IconeFacture />, titre: "Vous demandez", texte: "Montant, motif et, pour une dépense ou un remboursement, la facture ou le reçu." },
   { icone: <IconeValidation />, titre: "Ils valident", texte: "Votre responsable, la Trésorerie, la DFC puis la Direction." },
   { icone: <IconeRetrait />, titre: "Vous retirez l'argent", texte: "À la caisse, contre signature du bon." },
   { icone: <IconeArchive />, titre: "C'est archivé", texte: "Bon scanné, écriture comptable : dossier clos." },
@@ -94,7 +103,7 @@ export default function AccueilCaisse() {
       {/* Les deux demandes possibles */}
       <section>
         <h2 className="text-sm font-black text-slate-900 mb-3">Que voulez-vous faire ?</h2>
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className="grid md:grid-cols-3 gap-4">
           {CHOIX.map((c) => (
             <Link key={c.type} href={`/caisse/nouvelle?type=${c.type}`} className="group bg-white border border-slate-200 hover:border-[#F0822A] hover:shadow-md transition-all flex flex-col">
               <div className="p-6 flex gap-4 flex-1">

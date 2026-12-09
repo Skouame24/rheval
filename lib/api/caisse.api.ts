@@ -6,7 +6,7 @@
 
 import { client } from "./client";
 
-export type TypeCaisse = "AVANCE" | "DEPENSE";
+export type TypeCaisse = "AVANCE" | "DEPENSE" | "REMBOURSEMENT";
 export type RoleEtape = "SUPERIEUR" | "TRESORIER" | "DFC" | "DG";
 
 export interface EtapeCircuit {
@@ -25,7 +25,7 @@ export interface CircuitFige {
 
 export interface FichierCaisse {
   id: string;
-  nature: "JUSTIFICATIF" | "BON";
+  nature: "JUSTIFICATIF" | "BON" | "PIECE";
   nomFichier: string;
   mimeType: string;
   tailleOctets: number;
