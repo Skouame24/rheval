@@ -11,7 +11,7 @@ import { useState } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { COMPTES_DEMO } from "../data/comptesDemo";
 
-export function ChangerProfilDemo({ emailActuel }: { emailActuel?: string }) {
+export function ChangerProfilDemo({ emailActuel, retour = "/dashboard" }: { emailActuel?: string; retour?: string }) {
   const { data: session } = useSession();
   const [enCours, setEnCours] = useState<string | null>(null);
 
@@ -34,7 +34,7 @@ export function ChangerProfilDemo({ emailActuel }: { emailActuel?: string }) {
             disabled={actif || enCours !== null}
             onClick={() => {
               setEnCours(c.cle);
-              void signIn("demo", { compte: c.cle, callbackUrl: "/dashboard" });
+              void signIn("demo", { compte: c.cle, callbackUrl: retour });
             }}
             title={actif ? `Profil actuel${emailActuel ? ` (${emailActuel})` : ""}` : `Se connecter en ${c.libelle}`}
             className={`w-full text-left px-4 py-1.5 text-xs transition-colors ${
