@@ -89,13 +89,11 @@ function NouvelleDemandeCaisse() {
   const [survol, setSurvol] = useState(false);
   const [envoi, setEnvoi] = useState<null | "brouillon" | "envoi">(null);
   const [progression, setProgression] = useState("");
-  // Une question est « terminée » quand sa réponse est valable ET que l'on a quitté le champ
-  // (ou appuyé sur Entrée) : la progression ne s'anime pas au premier chiffre tapé.
-  const [quittes, setQuittes] = useState<Record<"montant" | "motif" | "beneficiaire", boolean>>({ montant: false, motif: false, beneficiaire: false });
-  const quitter = (c: keyof typeof quittes) => setQuittes((q) => (q[c] ? q : { ...q, [c]: true }));
+  const refMontant = useRef<HTMLInputElement>(null);
   const refMotif = useRef<HTMLTextAreaElement>(null);
   const refBeneficiaire = useRef<HTMLInputElement>(null);
-  const refQuestion4 = useRef<HTMLLIElement>(null);
+  const refDepot = useRef<HTMLInputElement>(null);
+  const refQuestions = useRef<(HTMLLIElement | null)[]>([]);
 
   const choisirType = (t: TypeCaisse) => {
     setType(t);
@@ -120,26 +118,42 @@ function NouvelleDemandeCaisse() {
   ].filter(Boolean) as string[];
   const pret = manque.length === 0;
 
-  // Progression : chaque question ne se coche que si les précédentes le sont déjà
-  const reponses = [
-    montantOk && quittes.montant,
-    motifOk && quittes.motif,
-    beneficiaireOk && (remboursement || !pourAutrui || quittes.beneficiaire),
-    fichiers.length > 0 || (!justificatifObligatoire && [montantOk, motifOk, beneficiaireOk].every(Boolean) && quittes.motif),
-  ];
-  const faites = reponses.map((_, i) => reponses.slice(0, i + 1).every(Boolean));
-  const active = faites.findIndex((f) => !f); // -1 : tout est rempli
-  const etat = (i: number): EtatQuestion => (faites[i] ? "fait" : i === active ? "actif" : "avenir");
+  // ── Une question à la fois ──
+  // « Suivant » replie la question en une ligne résumée, et la suivante se déplie en douceur.
+  // `ouverte` = la question dépliée ; null = la première qui reste à remplir (ou aucune si tout est prêt).
+  const valides = [montantOk, motifOk, beneficiaireOk, justificatifOk];
+  const [validees, setValidees] = useState<boolean[]>([false, false, false, false]);
+  const [ouverte, setOuverte] = useState<number | null>(0);
+  const aTraiter = (v: boolean[], apres = -1) => {
+    for (let j = apres + 1; j < 4; j++) if (!(v[j] && valides[j])) return j;
+    for (let j = 0; j <= apres; j++) if (!(v[j] && valides[j])) return j;
+    return -1;
+  };
+  const active = ouverte ?? aTraiter(validees);
+  const etat = (i: number): EtatQuestion => (i === active ? "actif" : validees[i] && valides[i] ? "fait" : "avenir");
+  const nbFaites = validees.filter((v, i) => v && valides[i]).length;
 
-  // Amène doucement la question suivante à l'écran et y place le curseur
-  const allerA = (lire: () => HTMLElement | null) => {
+  // Après le dépliage, amène la question à l'écran et y place le curseur
+  const amener = (i: number) => {
     const doux = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(() => {
-      const cible = lire();
-      if (!cible) return;
-      cible.focus({ preventScroll: true });
-      cible.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "center" });
-    }, doux ? 450 : 0);
+      const ligne = refQuestions.current[i];
+      const champ = [refMontant.current, refMotif.current, pourAutrui && !remboursement ? refBeneficiaire.current : null, refDepot.current][i];
+      (champ ?? ligne)?.focus({ preventScroll: true });
+      ligne?.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "center" });
+    }, doux ? 420 : 0);
+  };
+  const suivant = (i: number) => {
+    if (!valides[i]) return;
+    const v = validees.map((x, j) => (j === i ? true : x));
+    setValidees(v);
+    const n = aTraiter(v, i);
+    setOuverte(n === -1 ? null : n);
+    if (n !== -1) amener(n);
+  };
+  const modifier = (i: number) => {
+    setOuverte(i);
+    amener(i);
   };
 
   const ajouterFichiers = (liste: FileList | File[] | null) => {
@@ -235,105 +249,163 @@ function NouvelleDemandeCaisse() {
       </div>
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-8 items-start">
-        {/* ── Les questions ── */}
-        <ol className="relative">
-          <Question numero={1} etat={etat(0)} titre={QUESTION_MONTANT[type]}>
-            <label className="block">
-              <span className="sr-only">Montant en francs CFA</span>
-              <span className="flex items-stretch bg-white border-2 border-slate-200 focus-within:border-[#F0822A] transition-colors">
-                <input
-                  className="flex-1 min-w-0 px-4 py-3 text-3xl font-extrabold text-slate-900 tabular-nums placeholder:text-slate-300 placeholder:font-bold focus:outline-none bg-transparent"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="0"
-                  value={grouper(chiffres)}
-                  onChange={(e) => setChiffres(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 12))}
-                  onBlur={() => montantOk && quitter("montant")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && montantOk) { e.preventDefault(); quitter("montant"); allerA(() => refMotif.current); }
-                  }}
-                />
-                <span className="px-4 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-l border-slate-200">FCFA</span>
-              </span>
-            </label>
-            <p className="text-sm text-slate-500 mt-2 min-h-5">
-              {montantOk ? <>Soit <span className="text-slate-800 font-semibold">{montantEnLettres(montant)} francs CFA</span></> : "En chiffres, sans centimes."}
-            </p>
-          </Question>
+        {/* ── Les questions, une à la fois ── */}
+        <div>
+          <div className="flex items-center gap-3 mb-5" aria-live="polite">
+            <span className="text-xs font-bold text-slate-500 whitespace-nowrap">{active === -1 ? "Tout est rempli" : `Question ${active + 1} sur 4`}</span>
+            <span className="flex-1 h-1 bg-slate-200 overflow-hidden">
+              <span className="block h-full bg-[#F0822A] transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${(nbFaites / 4) * 100}%` }} />
+            </span>
+          </div>
 
-          <Question numero={2} etat={etat(1)} titre={qMotif.titre} aide={qMotif.aide}>
-            <textarea
-              className="w-full min-h-28 bg-white border-2 border-slate-200 px-4 py-3 text-[15px] leading-relaxed focus:outline-none focus:border-[#F0822A] transition-colors placeholder:text-slate-400"
-              placeholder={qMotif.exemple}
-              value={motif}
-              ref={refMotif}
-              onChange={(e) => setMotif(e.target.value)}
-              onBlur={() => motifOk && quitter("motif")}
-              maxLength={1000}
-            />
-            <p className="text-xs text-slate-400 mt-1 flex justify-between gap-2"><span>{motifOk && !quittes.motif ? "Terminé ? Passez à la question suivante." : ""}</span><span className="tabular-nums">{motif.length} / 1000</span></p>
-          </Question>
-
-          <Question numero={3} etat={etat(2)} titre={remboursement ? "Qui est remboursé ?" : "Qui reçoit l’argent ?"}>
-            {remboursement ? (
-              <Personne nom={profil?.nom ?? "Vous"} detail="Vous : le remboursement est versé à la personne qui a payé." />
-            ) : (
-              <div className="flex flex-col gap-2">
-                <div role="radiogroup" aria-label="Qui reçoit l’argent" className="grid sm:grid-cols-2 gap-2">
-                  <Option actif={!pourAutrui} onClick={() => { setPourAutrui(false); allerA(() => refQuestion4.current); }} titre="Moi" texte={profil?.nom ?? "Vous"} />
-                  <Option actif={pourAutrui} onClick={() => { setPourAutrui(true); allerA(() => refBeneficiaire.current); }} titre="Une autre personne" texte={type === "DEPENSE" ? "Le fournisseur, un prestataire…" : "Un collègue, un chauffeur…"} />
-                </div>
-                {pourAutrui && (
-                  <input
-                    className="w-full bg-white border-2 border-slate-200 px-4 py-2.5 text-[15px] focus:outline-none focus:border-[#F0822A] transition-colors"
-                    placeholder="Nom de la personne ou de l’entreprise"
-                    value={beneficiaire}
-                    ref={refBeneficiaire}
-                    onChange={(e) => setBeneficiaire(e.target.value)}
-                    onBlur={() => beneficiaireOk && quitter("beneficiaire")}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && beneficiaireOk) { e.preventDefault(); quitter("beneficiaire"); allerA(() => refQuestion4.current); }
-                    }}
-                    maxLength={200}
-                  />
-                )}
-              </div>
-            )}
-          </Question>
-
-          <Question
-            numero={4}
-            dernier
-            refLigne={refQuestion4}
-            etat={etat(3)}
-            optionnel={!justificatifObligatoire}
-            titre={justificatifObligatoire ? (remboursement ? "Ajoutez le reçu ou la facture" : "Ajoutez la facture") : "Un document à joindre ?"}
-            aide={justificatifObligatoire ? "Obligatoire : la demande ne peut pas partir sans." : "Devis, ordre de mission…"}
-          >
-            <label
-              onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-              onDragLeave={() => setSurvol(false)}
-              onDrop={(e) => { e.preventDefault(); setSurvol(false); ajouterFichiers(e.dataTransfer.files); }}
-              className={`flex flex-col items-center justify-center gap-1 px-4 py-7 text-center cursor-pointer border-2 border-dashed transition-colors focus-within:ring-2 focus-within:ring-[#F0822A] ${
-                survol ? "border-[#F0822A] bg-[#FFF6EE]" : "border-slate-300 bg-white hover:border-slate-500"
-              }`}
+          <ol>
+            <Question
+              index={0}
+              refLigne={(el) => { refQuestions.current[0] = el; }}
+              etat={etat(0)}
+              titre={QUESTION_MONTANT[type]}
+              resume={`${grouper(chiffres)} FCFA`}
+              valide={montantOk}
+              onSuivant={() => suivant(0)}
+              onModifier={() => modifier(0)}
             >
-              <span className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 mb-1">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>
-              </span>
-              <span className="text-sm font-bold text-slate-800">Glissez le fichier ici, ou cliquez pour le choisir</span>
-              <span className="text-xs text-slate-500">PDF, JPG ou PNG, 5 Mo maximum. Sur téléphone, vous pouvez prendre une photo.</span>
-              <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => { ajouterFichiers(e.target.files); e.target.value = ""; }} />
-            </label>
-            {fichiers.length > 0 && (
-              <ul className="mt-3 grid sm:grid-cols-2 gap-2">
-                {fichiers.map((f, i) => (
-                  <Vignette key={`${f.name}-${f.size}-${i}`} fichier={f} retirer={() => setFichiers((a) => a.filter((_, j) => j !== i))} />
-                ))}
-              </ul>
-            )}
-          </Question>
-        </ol>
+              <label className="block">
+                <span className="sr-only">Montant en francs CFA</span>
+                <span className="flex items-stretch bg-white border-2 border-slate-200 focus-within:border-[#F0822A] transition-colors">
+                  <input
+                    ref={refMontant}
+                    autoFocus
+                    className="flex-1 min-w-0 px-4 py-3 text-3xl font-extrabold text-slate-900 tabular-nums placeholder:text-slate-300 placeholder:font-bold focus:outline-none bg-transparent"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="0"
+                    value={grouper(chiffres)}
+                    onChange={(e) => setChiffres(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 12))}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); suivant(0); } }}
+                  />
+                  <span className="px-4 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-l border-slate-200">FCFA</span>
+                </span>
+              </label>
+              <p className="text-sm text-slate-500 mt-2 min-h-5">
+                {montantOk ? <>Soit <span className="text-slate-800 font-semibold">{montantEnLettres(montant)} francs CFA</span></> : "En chiffres, sans centimes."}
+              </p>
+            </Question>
+
+            <Question
+              index={1}
+              refLigne={(el) => { refQuestions.current[1] = el; }}
+              etat={etat(1)}
+              titre={qMotif.titre}
+              aide={qMotif.aide}
+              resume={motif.trim()}
+              valide={motifOk}
+              raccourci="Ctrl + Entrée"
+              onSuivant={() => suivant(1)}
+              onModifier={() => modifier(1)}
+            >
+              <textarea
+                ref={refMotif}
+                className="w-full min-h-28 bg-white border-2 border-slate-200 px-4 py-3 text-[15px] leading-relaxed focus:outline-none focus:border-[#F0822A] transition-colors placeholder:text-slate-400"
+                placeholder={qMotif.exemple}
+                value={motif}
+                onChange={(e) => setMotif(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); suivant(1); } }}
+                maxLength={1000}
+              />
+              <p className="text-xs text-slate-400 mt-1 text-right tabular-nums">{motif.length} / 1000</p>
+            </Question>
+
+            <Question
+              index={2}
+              refLigne={(el) => { refQuestions.current[2] = el; }}
+              etat={etat(2)}
+              titre={remboursement ? "Qui est remboursé ?" : "Qui reçoit l’argent ?"}
+              resume={nomBeneficiaire || "—"}
+              valide={beneficiaireOk}
+              onSuivant={() => suivant(2)}
+              onModifier={() => modifier(2)}
+            >
+              {remboursement ? (
+                <Personne nom={profil?.nom ?? "Vous"} detail="Vous : le remboursement est versé à la personne qui a payé." />
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div role="radiogroup" aria-label="Qui reçoit l’argent" className="grid sm:grid-cols-2 gap-2">
+                    <Option actif={!pourAutrui} onClick={() => setPourAutrui(false)} titre="Moi" texte={profil?.nom ?? "Vous"} />
+                    <Option
+                      actif={pourAutrui}
+                      onClick={() => { setPourAutrui(true); window.setTimeout(() => refBeneficiaire.current?.focus(), 50); }}
+                      titre="Une autre personne"
+                      texte={type === "DEPENSE" ? "Le fournisseur, un prestataire…" : "Un collègue, un chauffeur…"}
+                    />
+                  </div>
+                  <Repli ouvert={pourAutrui}>
+                    <input
+                      ref={refBeneficiaire}
+                      className="w-full bg-white border-2 border-slate-200 px-4 py-2.5 text-[15px] focus:outline-none focus:border-[#F0822A] transition-colors"
+                      placeholder="Nom de la personne ou de l’entreprise"
+                      value={beneficiaire}
+                      onChange={(e) => setBeneficiaire(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); suivant(2); } }}
+                      maxLength={200}
+                    />
+                  </Repli>
+                </div>
+              )}
+            </Question>
+
+            <Question
+              index={3}
+              dernier
+              refLigne={(el) => { refQuestions.current[3] = el; }}
+              etat={etat(3)}
+              optionnel={!justificatifObligatoire}
+              titre={justificatifObligatoire ? (remboursement ? "Ajoutez le reçu ou la facture" : "Ajoutez la facture") : "Un document à joindre ?"}
+              aide={justificatifObligatoire ? "Obligatoire : la demande ne peut pas partir sans." : "Devis, ordre de mission…"}
+              resume={fichiers.length === 0 ? "Aucun document" : fichiers.length === 1 ? fichiers[0]!.name : `${fichiers.length} fichiers`}
+              valide={justificatifOk}
+              libelleSuivant={fichiers.length === 0 && !justificatifObligatoire ? "Continuer sans document" : "Terminer"}
+              onSuivant={() => suivant(3)}
+              onModifier={() => modifier(3)}
+            >
+              <label
+                onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
+                onDragLeave={() => setSurvol(false)}
+                onDrop={(e) => { e.preventDefault(); setSurvol(false); ajouterFichiers(e.dataTransfer.files); }}
+                className={`flex flex-col items-center justify-center gap-1 px-4 py-7 text-center cursor-pointer border-2 border-dashed transition-colors focus-within:ring-2 focus-within:ring-[#F0822A] ${
+                  survol ? "border-[#F0822A] bg-[#FFF6EE]" : "border-slate-300 bg-white hover:border-slate-500"
+                }`}
+              >
+                <span className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 mb-1">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>
+                </span>
+                <span className="text-sm font-bold text-slate-800">Glissez le fichier ici, ou cliquez pour le choisir</span>
+                <span className="text-xs text-slate-500">PDF, JPG ou PNG, 5 Mo maximum. Sur téléphone, vous pouvez prendre une photo.</span>
+                <input ref={refDepot} type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => { ajouterFichiers(e.target.files); e.target.value = ""; }} />
+              </label>
+              {fichiers.length > 0 && (
+                <ul className="mt-3 grid sm:grid-cols-2 gap-2">
+                  {fichiers.map((f, i) => (
+                    <Vignette key={`${f.name}-${f.size}-${i}`} fichier={f} retirer={() => setFichiers((a) => a.filter((_, j) => j !== i))} />
+                  ))}
+                </ul>
+              )}
+            </Question>
+          </ol>
+
+          {/* Tout est rempli : l'envoi apparaît à la place de la question suivante */}
+          <Repli ouvert={active === -1 && pret}>
+            <div className="ml-[3.25rem] bg-white border-2 border-emerald-200 p-5">
+              <p className="font-bold text-slate-900 flex items-center gap-2">
+                <span className="w-6 h-6 bg-emerald-600 text-white flex items-center justify-center text-xs">✓</span>
+                Tout est prêt
+              </p>
+              <p className="text-sm text-slate-600 mt-1">Vérifiez la pièce, puis envoyez votre demande pour validation.</p>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <BoutonsEnvoi pret={pret} envoi={envoi} progression={progression} enregistrer={enregistrer} enLigne />
+              </div>
+            </div>
+          </Repli>
+        </div>
 
         {/* ── La pièce en direct, et juste dessous : envoyer ── */}
         <aside className="lg:sticky lg:top-4 flex flex-col">
@@ -361,65 +433,121 @@ function NouvelleDemandeCaisse() {
   );
 }
 
-/* ── Une question numérotée, reliée à la suivante par un trait qui se remplit ── */
+/* ── Dépliage en douceur (hauteur + fondu), sans hauteur fixe ── */
+function Repli({ ouvert, children }: { ouvert: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      aria-hidden={!ouvert}
+      inert={!ouvert}
+      className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none ${
+        ouvert ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+      }`}
+    >
+      {/* la marge intérieure évite de rogner l'anneau de focus des champs */}
+      <div className="min-h-0 overflow-hidden -m-1 p-1">{children}</div>
+    </div>
+  );
+}
+
+/* ── Une question : dépliée quand c'est son tour, repliée en une ligne une fois répondue ── */
 type EtatQuestion = "fait" | "actif" | "avenir";
 
 function Question({
-  numero,
+  index,
   titre,
   aide,
   etat,
+  resume,
+  valide,
   optionnel,
   dernier,
+  raccourci = "Entrée",
+  libelleSuivant = "Suivant",
+  onSuivant,
+  onModifier,
   refLigne,
   children,
 }: {
-  numero: number;
+  index: number;
   titre: string;
   aide?: string;
   etat: EtatQuestion;
+  resume: string;
+  valide: boolean;
   optionnel?: boolean;
   dernier?: boolean;
+  raccourci?: string;
+  libelleSuivant?: string;
+  onSuivant: () => void;
+  onModifier: () => void;
   refLigne?: React.Ref<HTMLLIElement>;
   children: React.ReactNode;
 }) {
   const fait = etat === "fait";
   const actif = etat === "actif";
   return (
-    <li ref={refLigne} tabIndex={refLigne ? -1 : undefined} className="relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-4 pb-8 focus:outline-none">
-      {!dernier && (
-        <span aria-hidden className="absolute left-[1.06rem] top-10 bottom-1 w-0.5 bg-slate-200 overflow-hidden">
-          {/* le trait se remplit vers la question suivante, puis celle-ci s'allume */}
+    <li ref={refLigne} tabIndex={-1} className="focus:outline-none">
+      <Repli ouvert={etat !== "avenir"}>
+        <div className={`relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-4 ${actif ? "pb-8" : "pb-5"} transition-[padding] duration-500`}>
+          {!dernier && (
+            <span aria-hidden className={`absolute left-[1.06rem] top-10 bottom-1 w-0.5 overflow-hidden transition-opacity duration-300 ${fait ? "opacity-100" : "opacity-0"}`}>
+              <span className={`absolute inset-0 bg-[#F0822A] origin-top transition-transform duration-500 ease-out motion-reduce:transition-none ${fait ? "scale-y-100" : "scale-y-0"}`} />
+            </span>
+          )}
           <span
-            className={`absolute inset-0 bg-[#F0822A] origin-top transition-transform duration-500 ease-out motion-reduce:transition-none ${fait ? "scale-y-100" : "scale-y-0"}`}
-          />
-        </span>
-      )}
-      <span
-        aria-hidden
-        key={etat /* rejoue l'animation à chaque changement d'état */}
-        className={`relative z-10 w-9 h-9 flex items-center justify-center text-sm font-extrabold transition-colors duration-300 ${
-          fait
-            ? "bg-[#F0822A] text-white motion-safe:animate-[caisse-pop_420ms_cubic-bezier(.2,.9,.3,1.3)]"
-            : actif
-              ? "bg-white border-2 border-[#F0822A] text-[#C25E00] motion-safe:animate-[caisse-halo_1.8s_ease-out_500ms_infinite]"
-              : "bg-white border-2 border-slate-200 text-slate-400"
-        }`}
-      >
-        {fait ? "✓" : numero}
-      </span>
-      <div
-        className={`min-w-0 transition-opacity duration-500 ${etat === "avenir" ? "opacity-55 hover:opacity-100 focus-within:opacity-100" : "opacity-100"} ${
-          actif ? "motion-safe:animate-[caisse-entree_450ms_ease-out_250ms_both]" : ""
-        }`}
-      >
-        <h2 className={`text-lg font-bold leading-tight pt-1.5 transition-colors duration-300 ${actif || fait ? "text-slate-900" : "text-slate-500"}`}>
-          {titre}
-          {optionnel && <span className="ml-2 text-xs font-semibold text-slate-400 align-middle">facultatif</span>}
-        </h2>
-        {aide && <p className="text-sm text-slate-500 mt-0.5">{aide}</p>}
-        <div className="mt-3">{children}</div>
-      </div>
+            aria-hidden
+            key={etat /* rejoue l'animation à chaque changement d'état */}
+            className={`relative z-10 w-9 h-9 flex items-center justify-center text-sm font-extrabold transition-colors duration-300 ${
+              fait
+                ? "bg-[#F0822A] text-white motion-safe:animate-[caisse-pop_420ms_cubic-bezier(.2,.9,.3,1.3)]"
+                : "bg-white border-2 border-[#F0822A] text-[#C25E00] motion-safe:animate-[caisse-halo_1.8s_ease-out_600ms_infinite]"
+            }`}
+          >
+            {fait ? "✓" : index + 1}
+          </span>
+
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className={`font-bold leading-tight pt-1.5 transition-all duration-300 ${actif ? "text-lg text-slate-900" : "text-sm text-slate-500"}`}>
+                  {titre}
+                  {optionnel && actif && <span className="ml-2 text-xs font-semibold text-slate-400 align-middle">facultatif</span>}
+                </h2>
+                {/* Réponse, une fois la question repliée */}
+                <Repli ouvert={fait}>
+                  <p className="font-bold text-slate-900 truncate">{resume}</p>
+                </Repli>
+              </div>
+              {fait && (
+                <button
+                  type="button"
+                  onClick={onModifier}
+                  className="shrink-0 mt-1 text-xs font-bold text-[#C25E00] px-2 py-1 hover:bg-orange-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F0822A]"
+                >
+                  Modifier
+                </button>
+              )}
+            </div>
+
+            <Repli ouvert={actif}>
+              {aide && <p className="text-sm text-slate-500 mt-0.5">{aide}</p>}
+              <div className="mt-3">{children}</div>
+              <div className="flex flex-wrap items-center gap-3 mt-4">
+                <button
+                  type="button"
+                  disabled={!valide}
+                  onClick={onSuivant}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-slate-900 hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900"
+                >
+                  {libelleSuivant}
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 5v14M5 12l7 7 7-7" /></svg>
+                </button>
+                {valide && <span className="text-xs text-slate-400">ou appuyez sur {raccourci}</span>}
+              </div>
+            </Repli>
+          </div>
+        </div>
+      </Repli>
     </li>
   );
 }
