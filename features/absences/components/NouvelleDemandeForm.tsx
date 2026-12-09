@@ -17,12 +17,10 @@ import { useAbsences } from "@/features/absences/context/AbsencesContext";
 import { TypeDemandeRH, FamilleDemandeRH } from "@/types/absences.types";
 import type { InterventionTeamMember, MissionFeeCategory } from "@/types/absences.types";
 import {
-  VILLES_CI_CATALOGUE,
   MOYENS_TRANSPORT_CATALOGUE,
   BAREME_FRAIS_INTERVENTION_LOCALE,
   BAREME_FRAIS_MISSION,
   MISSION_FEE_CATEGORY_LABELS,
-  calculerFraisMissionClient,
   inferMissionFeeCategory,
 } from "@/lib/api/missions.api";
 import { employeesApi, demandesApi, mapFrontendTypeToBackend } from "@/lib/api";
@@ -326,10 +324,6 @@ export function NouvelleDemandeForm() {
   const [collaborateurSelectionId, setCollaborateurSelectionId] = useState("");
   const [intervenantSelectionId, setIntervenantSelectionId] = useState("");
   const [equipeInterventionIds, setEquipeInterventionIds] = useState<string[]>([]);
-  const [equipeInterventionCategories, setEquipeInterventionCategories] = useState<
-    Record<string, MissionFeeCategory>
-  >({});
-  const [categorieFraisManuelle, setCategorieFraisManuelle] = useState<MissionFeeCategory | "">("");
 
   const collaborateurConnecteDansAnnuaire = collaborateurs.find(
     (collaborateur) =>
@@ -339,7 +333,8 @@ export function NouvelleDemandeForm() {
   const collaborateurMissionId = collaborateurSelectionId || collaborateurConnecteDansAnnuaire?.id || "";
   const collaborateurMission = collaborateurs.find((item) => item.id === collaborateurMissionId);
   const categorieFraisDetectee = inferMissionFeeCategory(collaborateurMission?.poste);
-  const categorieFraisMission = categorieFraisDetectee || categorieFraisManuelle || undefined;
+  // Catégorie déduite du poste de l'annuaire ; jamais choisie par le demandeur (sinon fixée par la DRH)
+  const categorieFraisMission: MissionFeeCategory | undefined = categorieFraisDetectee ?? undefined;
   const equipeIntervention = useMemo<InterventionTeamMember[]>(
     () =>
       equipeInterventionIds.flatMap((id) => {
@@ -350,12 +345,11 @@ export function NouvelleDemandeForm() {
               nom: `${collaborateur.prenom} ${collaborateur.nom}`.trim(),
               email: collaborateur.email,
               poste: collaborateur.poste,
-              categorieFrais:
-                inferMissionFeeCategory(collaborateur.poste) ?? equipeInterventionCategories[id],
+              categorieFrais: inferMissionFeeCategory(collaborateur.poste) ?? undefined,
             }]
           : [];
       }),
-    [collaborateurs, equipeInterventionCategories, equipeInterventionIds],
+    [collaborateurs, equipeInterventionIds],
   );
 
   useEffect(() => {
@@ -412,14 +406,15 @@ export function NouvelleDemandeForm() {
   const [heureDebut, setHeureDebut] = useState("10:00");
   const [heureFin, setHeureFin] = useState("12:30");
 
-  // Champs spécifiques mission enrichis (Référentiel CI & Transports)
-  const [villeId, setVilleId] = useState<string>("BOUAKE");
+  // Champs mission / intervention — Note de service 092/2026/AGI/RH/GY
+  const [destination, setDestination] = useState("");
+  // Intervention dans les villes environnantes d'Abidjan (barème §2) ou au-delà (barème mission §1)
+  const [environsAbidjan, setEnvironsAbidjan] = useState(true);
   const [transportCode, setTransportCode] = useState<string>("VEHICULE_SERVICE");
-  const [ajustementManuelFrais, setAjustementManuelFrais] = useState(false);
-  const [fraisPrevisionnelsManuels, setFraisPrevisionnelsManuels] = useState("");
   const [clientProjet, setClientProjet] = useState("");
   const [intituleIntervention, setIntituleIntervention] = useState("");
-  const [tarifInterventionJour, setTarifInterventionJour] = useState("75000");
+  // Tarif contractuel de la commande d'intervention (facturé au client, hors frais du salarié)
+  const [tarifInterventionJour, setTarifInterventionJour] = useState("");
   // Commande d'intervention (modèle Agilly) : modalité, conditions particulières, contrat de rattachement
   const [modaliteIntervention, setModaliteIntervention] = useState<"DISTANCE" | "SUR_SITE" | "MIXTE">("SUR_SITE");
   const [conditionsParticulieres, setConditionsParticulieres] = useState("");
@@ -454,6 +449,7 @@ export function NouvelleDemandeForm() {
     setMotif(demandeACorriger.motif || "");
     setClientProjet(demandeACorriger.clientProjet || "");
     setIntituleIntervention(demandeACorriger.intituleIntervention || "");
+    setDestination(demandeACorriger.destination || "");
     if (demandeACorriger.tarifInterventionJour) setTarifInterventionJour(String(demandeACorriger.tarifInterventionJour));
     if (demandeACorriger.modaliteIntervention) setModaliteIntervention(demandeACorriger.modaliteIntervention);
     setConditionsParticulieres(demandeACorriger.conditionsParticulieres || "");
@@ -569,39 +565,28 @@ export function NouvelleDemandeForm() {
     return etapes;
   }, [configType, user?.managerId, joursOuvres, motifActif.famille]);
 
-  // ── MOTEUR OFFICIEL DE CALCUL AUTOMATIQUE DES FRAIS DE MISSION (CI & INTERNATIONAL) ──
-  const calculMission = useMemo(() => {
-    return calculerFraisMissionClient(villeId, transportCode, joursOuvres);
-  }, [villeId, transportCode, joursOuvres]);
+  // ── FRAIS PRÉVISIONNELS — Note de service 092/2026/AGI/RH/GY ──
+  // §1 Mission : hébergement + restauration selon la catégorie ; le transport est pris en charge par l'employeur.
+  // §2 Intervention dans les villes environnantes d'Abidjan : restauration + déplacement aux frais réels.
+  // Unité de calcul : jour ouvré (à confirmer par la DRH).
+  const transportChoisi =
+    MOYENS_TRANSPORT_CATALOGUE.find((t) => t.code === transportCode) ?? MOYENS_TRANSPORT_CATALOGUE[0];
+  const libelleTransport = transportChoisi.libelle.split("(")[0].trim();
 
   const missionFrais = useMemo(() => {
     const bareme = categorieFraisMission ? BAREME_FRAIS_MISSION[categorieFraisMission] : null;
     const hebergement = bareme ? bareme.hebergement * joursOuvres : 0;
     const restauration = bareme ? bareme.restauration * joursOuvres : 0;
-    const deplacement = calculMission.fraisTransportEstimes;
-    return {
-      hebergement,
-      restauration,
-      deplacement,
-      total: hebergement + restauration + deplacement,
-    };
-  }, [calculMission.fraisTransportEstimes, categorieFraisMission, joursOuvres]);
+    return { hebergement, restauration, total: hebergement + restauration };
+  }, [categorieFraisMission, joursOuvres]);
 
-  // Montant effectif des frais prévisionnels (automatique ou ajusté par dérogation)
-  const fraisPrevisionnelsEffectifs = useMemo(() => {
-    if (ajustementManuelFrais && fraisPrevisionnelsManuels !== "") {
-      return Math.max(0, Number(fraisPrevisionnelsManuels) || 0);
-    }
-    return missionFrais.total;
-  }, [ajustementManuelFrais, fraisPrevisionnelsManuels, missionFrais.total]);
-  const avanceSuggeree80 = Math.round((missionFrais.total * 0.8) / 1000) * 1000;
   const fraisInterventionTotal = useMemo(() => {
     const tarif = Number(tarifInterventionJour);
     return Number.isFinite(tarif) && tarif > 0
       ? Math.round(tarif * joursOuvres)
       : 0;
   }, [joursOuvres, tarifInterventionJour]);
-  const interventionLocale = calculMission.ville.zone === "GRAND_ABIDJAN";
+  const interventionLocale = environsAbidjan;
   const hasAgentMaitrise = equipeIntervention.some(
     (member) => member.categorieFrais === "AGENT_MAITRISE",
   );
@@ -610,8 +595,7 @@ export function NouvelleDemandeForm() {
       member.categorieFrais &&
       BAREME_FRAIS_INTERVENTION_LOCALE[member.categorieFrais].deplacementReel,
   );
-  const equipeInterventionCategoriesCompletes =
-    equipeIntervention.length > 0 && equipeIntervention.every((member) => member.categorieFrais);
+  const membresSansCategorie = equipeIntervention.filter((member) => !member.categorieFrais);
   const fraisIntervention = useMemo(() => {
     const hebergement = interventionLocale
       ? 0
@@ -630,12 +614,11 @@ export function NouvelleDemandeForm() {
         : BAREME_FRAIS_MISSION[member.categorieFrais].restauration;
       return total + tarifJour * joursOuvres;
     }, 0);
-    const deplacement = interventionLocale
-      ? hasTransportReelIntervention
+    const deplacement =
+      interventionLocale && hasTransportReelIntervention
         ? Math.max(0, Number(fraisDeplacementIntervention) || 0)
-        : 0
-      : calculMission.fraisTransportEstimes;
-    const forfait = forfaitSpecialInterventionActif && hasAgentMaitrise
+        : 0;
+    const forfait = interventionLocale && forfaitSpecialInterventionActif && hasAgentMaitrise
       ? Math.max(0, Number(forfaitSpecialIntervention) || 0)
       : 0;
     return {
@@ -646,7 +629,6 @@ export function NouvelleDemandeForm() {
       total: hebergement + restauration + deplacement + forfait,
     };
   }, [
-    calculMission.fraisTransportEstimes,
     equipeIntervention,
     fraisDeplacementIntervention,
     forfaitSpecialIntervention,
@@ -656,7 +638,6 @@ export function NouvelleDemandeForm() {
     interventionLocale,
     joursOuvres,
   ]);
-  const fraisInterventionTotalGlobal = fraisInterventionTotal + fraisIntervention.total;
 
   // Soumission
   const handleSubmit = async (e: React.FormEvent) => {
@@ -674,11 +655,6 @@ export function NouvelleDemandeForm() {
 
     if (isIntervention && !intituleIntervention.trim()) {
       toast.attention("Veuillez renseigner l'intitulé général de l'intervention.");
-      return;
-    }
-
-    if (isIntervention && !equipeInterventionCategoriesCompletes) {
-      toast.attention("Veuillez indiquer la catégorie de frais de chaque intervenant dont le poste n'est pas reconnu.");
       return;
     }
 
@@ -702,8 +678,8 @@ export function NouvelleDemandeForm() {
       return;
     }
 
-    if (motifActif.famille === "MISSIONS" && !isIntervention && !categorieFraisMission) {
-      toast.attention("Veuillez sélectionner la catégorie de frais du destinataire.");
+    if (motifActif.famille === "MISSIONS" && !destination.trim()) {
+      toast.attention(isIntervention ? "Veuillez indiquer le lieu de l'intervention." : "Veuillez indiquer la destination de la mission.");
       return;
     }
 
@@ -719,6 +695,7 @@ export function NouvelleDemandeForm() {
 
     if (
       isIntervention &&
+      interventionLocale &&
       forfaitSpecialInterventionActif &&
       hasAgentMaitrise &&
       (Number(forfaitSpecialIntervention) < 10000 ||
@@ -745,11 +722,12 @@ export function NouvelleDemandeForm() {
         motifFinal = `[SORTIE de ${heureDebut} à ${heureFin} (${dureeHeuresMinutes?.text})] ${motif}`;
       } else if (motifActif.famille === "MISSIONS" && !isIntervention) {
         const clientPart = clientProjet ? ` [Client: ${clientProjet}]` : "";
-        const villePart = ` [Lieu: ${calculMission.ville.nom} (${calculMission.ville.districtOuRegion}, ${calculMission.distanceKmAR} km A/R)]`;
-        const transportPart = ` [Transport: ${calculMission.transport.libelle}]`;
-        const fraisPart = ` [Frais ${MISSION_FEE_CATEGORY_LABELS[categorieFraisMission!]}: hébergement ${missionFrais.hebergement.toLocaleString("fr-FR")} FCFA, repas ${missionFrais.restauration.toLocaleString("fr-FR")} FCFA, transport employeur ${missionFrais.deplacement.toLocaleString("fr-FR")} FCFA; total ${fraisPrevisionnelsEffectifs.toLocaleString("fr-FR")} FCFA]`;
+        const transportPart = ` [Transport: ${libelleTransport}, pris en charge par l'employeur]`;
+        const fraisPart = categorieFraisMission
+          ? ` [Frais ${MISSION_FEE_CATEGORY_LABELS[categorieFraisMission]}: hébergement ${missionFrais.hebergement.toLocaleString("fr-FR")} FCFA, restauration ${missionFrais.restauration.toLocaleString("fr-FR")} FCFA; total ${missionFrais.total.toLocaleString("fr-FR")} FCFA]`
+          : " [Catégorie de frais à fixer par la DRH]";
         const avancePart = avanceDemandee && montantAvance ? ` [Avance caisse: ${Number(montantAvance).toLocaleString("fr-FR")} FCFA]` : "";
-        motifFinal = `${motif.trim()} [ORDRE DE MISSION / INTERVENTION à ${calculMission.ville.nom}${clientPart}${transportPart}${villePart}${fraisPart}${avancePart}]`;
+        motifFinal = `${motif.trim()} [ORDRE DE MISSION à ${destination.trim()}${clientPart}${transportPart}${fraisPart}${avancePart}]`;
       }
 
       const demandeEnvoyee = {
@@ -761,17 +739,20 @@ export function NouvelleDemandeForm() {
         nombreJoursCalendaires: joursCalendaires,
         motif: motifFinal,
         adresseContactPendantAbsence: adresseContact,
-        destination: calculMission.ville.nom,
-        moyenTransport: isIntervention ? undefined : calculMission.transport.libelle,
+        destination: motifActif.famille === "MISSIONS" ? destination.trim() : undefined,
+        moyenTransport: motifActif.famille === "MISSIONS" && !isIntervention ? libelleTransport : undefined,
         clientProjet: isIntervention ? clientProjet.trim() : undefined,
         intituleIntervention: isIntervention ? intituleIntervention.trim() : undefined,
-        tarifInterventionJour: isIntervention ? Number(tarifInterventionJour) : undefined,
+        tarifInterventionJour: isIntervention && Number(tarifInterventionJour) > 0 ? Number(tarifInterventionJour) : undefined,
         equipeIntervention: isIntervention ? equipeIntervention : undefined,
-        fraisPrevisionnels: isIntervention ? fraisInterventionTotalGlobal : fraisPrevisionnelsEffectifs,
+        // Frais du salarié uniquement (le tarif client n'en fait pas partie) ; absents si la DRH doit fixer une catégorie
+        fraisPrevisionnels: isIntervention
+          ? membresSansCategorie.length === 0 ? fraisIntervention.total : undefined
+          : categorieFraisMission ? missionFrais.total : undefined,
         categorieFrais: isIntervention ? undefined : categorieFraisMission,
-        fraisHebergement: isIntervention ? fraisIntervention.hebergement : missionFrais.hebergement,
-        fraisRestauration: isIntervention ? fraisIntervention.restauration : missionFrais.restauration,
-        fraisDeplacement: isIntervention ? fraisIntervention.deplacement : missionFrais.deplacement,
+        fraisHebergement: isIntervention ? fraisIntervention.hebergement : categorieFraisMission ? missionFrais.hebergement : undefined,
+        fraisRestauration: isIntervention ? fraisIntervention.restauration : categorieFraisMission ? missionFrais.restauration : undefined,
+        fraisDeplacement: isIntervention ? fraisIntervention.deplacement : undefined,
         forfaitIntervention: isIntervention ? fraisIntervention.forfait || undefined : undefined,
         ordreDonneAId: motifActif.famille === "MISSIONS" && !isIntervention ? collaborateurMissionId : undefined,
         ordreDonneANom:
@@ -850,7 +831,7 @@ export function NouvelleDemandeForm() {
             {isIntervention
               ? "Déclarez l'équipe, le client, le site et les conditions de l'intervention."
               : univers === "MISSIONS"
-              ? "Déplacement professionnel d'un collaborateur, calcul automatique du barème kilométrique et des frais."
+              ? "Déplacement professionnel d'un collaborateur, frais calculés selon le barème de la note de service 092/2026."
               : "Formulaire officiel Agilly • Sélecteur par famille, décompte en temps réel et respect des règles légales."}
           </p>
         </div>
@@ -1125,22 +1106,9 @@ export function NouvelleDemandeForm() {
                               Catégorie de frais : {MISSION_FEE_CATEGORY_LABELS[intervenant.categorieFrais]}
                             </span>
                           ) : (
-                            <select
-                              aria-label={`Catégorie de frais pour ${intervenant.nom}`}
-                              value={equipeInterventionCategories[intervenant.id] || ""}
-                              onChange={(event) =>
-                                setEquipeInterventionCategories((current) => ({
-                                  ...current,
-                                  [intervenant.id]: event.target.value as MissionFeeCategory,
-                                }))
-                              }
-                              className="mt-1 h-8 max-w-full border border-orange-300 bg-white px-2 text-[10px] text-slate-900"
-                            >
-                              <option value="">Choisir la catégorie de frais *</option>
-                              {Object.entries(MISSION_FEE_CATEGORY_LABELS).map(([category, label]) => (
-                                <option key={category} value={category}>{label}</option>
-                              ))}
-                            </select>
+                            <span className="block text-[10px] font-semibold text-amber-800">
+                              Catégorie non déduite du poste : fixée par la DRH
+                            </span>
                           )}
                         </span>
                         <button
@@ -1223,23 +1191,48 @@ export function NouvelleDemandeForm() {
                     <option value="MIXTE">À distance et sur site</option>
                   </select>
                 </div>
+                <fieldset>
+                  <legend className="block text-slate-700 font-semibold mb-1">Où a lieu l&apos;intervention ? *</legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {[
+                      { val: true, titre: "Abidjan et villes environnantes", aide: "Bingerville, Bassam, Bonoua… Barème « interventions »." },
+                      { val: false, titre: "Au-delà des environs d'Abidjan", aide: "Le barème des frais de mission s'applique." },
+                    ].map((o) => (
+                      <label
+                        key={String(o.val)}
+                        className={`flex cursor-pointer items-start gap-2 border p-2.5 ${environsAbidjan === o.val ? "border-[#F0822A] bg-orange-50" : "border-slate-300 bg-white"}`}
+                      >
+                        <input
+                          type="radio"
+                          name="intervention-zone"
+                          checked={environsAbidjan === o.val}
+                          onChange={() => {
+                            setEnvironsAbidjan(o.val);
+                            if (!o.val) setForfaitSpecialInterventionActif(false);
+                          }}
+                          className="mt-0.5 accent-[#F0822A]"
+                        />
+                        <span>
+                          <span className="block text-xs font-bold text-slate-900">{o.titre}</span>
+                          <span className="block text-[10px] text-slate-500">{o.aide}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <div>
                   <label htmlFor="intervention-ville" className="block text-slate-700 font-semibold mb-1">
-                    Lieu / Ville de l&apos;intervention *
+                    Lieu / ville de l&apos;intervention *
                   </label>
-                  <select
+                  <input
                     id="intervention-ville"
-                    value={villeId}
-                    onChange={(event) => setVilleId(event.target.value)}
+                    type="text"
+                    value={destination}
+                    onChange={(event) => setDestination(event.target.value)}
                     required
-                    className="w-full h-10 px-3 text-xs text-slate-900 bg-white border border-slate-300"
-                  >
-                    {VILLES_CI_CATALOGUE.map((ville) => (
-                      <option key={ville.id} value={ville.id}>
-                        {ville.nom} — {ville.districtOuRegion}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={environsAbidjan ? "Ex. Grand-Bassam" : "Ex. Yamoussoukro"}
+                    className="w-full bg-white border border-slate-300 p-2 text-slate-900 text-xs"
+                  />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1320,26 +1313,26 @@ export function NouvelleDemandeForm() {
 
               <section className="flex flex-col gap-3">
                 <h2 className="text-[11px] font-black uppercase tracking-wide text-slate-800 border-b border-slate-200 pb-2">
-                  5. Conditions financières
+                  5. Conditions financières de la prestation (client)
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                   <div>
                     <label htmlFor="intervention-tarif" className="block text-slate-700 font-semibold mb-1">
-                      Tarif intervention (FCFA / jour) *
+                      Tarif contractuel (FCFA / jour)
                     </label>
                     <input
                       id="intervention-tarif"
                       type="number"
-                      min="1"
+                      min="0"
                       step="1000"
                       value={tarifInterventionJour}
                       onChange={(event) => setTarifInterventionJour(event.target.value)}
-                      required
+                      placeholder="Selon le contrat client"
                       className="w-full bg-white border border-slate-300 p-2 text-slate-900 font-mono text-xs"
                     />
                   </div>
                   <div className="p-2 bg-orange-50 border border-orange-200">
-                    <span className="block text-[10px] font-bold text-slate-600">Tarif intervention estimé</span>
+                    <span className="block text-[10px] font-bold text-slate-600">Montant de la prestation (facturé au client)</span>
                     <span className="block text-sm font-black text-[#C25E00]">
                       {fraisInterventionTotal.toLocaleString("fr-FR")} FCFA
                     </span>
@@ -1349,12 +1342,12 @@ export function NouvelleDemandeForm() {
 
               <section className="flex flex-col gap-3">
                 <h2 className="text-[11px] font-black uppercase tracking-wide text-slate-800 border-b border-slate-200 pb-2">
-                  6. Notes de frais
+                  6. Frais de l&apos;équipe (note de service 092/2026)
                 </h2>
                 <p className="text-[11px] text-slate-600">
                   {interventionLocale
-                    ? "Barème des interventions dans le Grand Abidjan et les villes environnantes."
-                    : "Hors Grand Abidjan, le barème mission (hébergement et repas) s'applique; le transport est pris en charge par l'employeur."}
+                    ? "Barème des interventions dans les villes environnantes d'Abidjan : restauration et déplacement aux frais réels."
+                    : "Au-delà des environs d'Abidjan, le barème mission s'applique (hébergement et restauration). Le transport est pris en charge par l'employeur."}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {!interventionLocale && (
@@ -1369,7 +1362,7 @@ export function NouvelleDemandeForm() {
                   </div>
                   <div className="p-2 bg-slate-50 border border-slate-200">
                     <span className="block text-[10px] font-bold text-slate-600">
-                      {interventionLocale ? "Déplacement (frais réels)" : "Transport pris en charge"}
+                      {interventionLocale ? "Déplacement (frais réels)" : "Transport"}
                     </span>
                     {interventionLocale && hasTransportReelIntervention ? (
                       <input
@@ -1381,15 +1374,14 @@ export function NouvelleDemandeForm() {
                         onChange={(event) => setFraisDeplacementIntervention(event.target.value)}
                         className="mt-1 w-full border border-slate-300 bg-white p-2 font-mono text-xs text-slate-900"
                       />
+                    ) : interventionLocale ? (
+                      <span className="block text-[10px] text-slate-500">Non prévu au barème pour cette équipe.</span>
                     ) : (
-                      <span className="font-mono font-bold">{fraisIntervention.deplacement.toLocaleString("fr-FR")} FCFA</span>
-                    )}
-                    {interventionLocale && !hasTransportReelIntervention && (
-                      <span className="block text-[10px] text-slate-500">Non indiqué au barème pour cette équipe.</span>
+                      <span className="font-bold text-slate-800">Pris en charge par l&apos;employeur</span>
                     )}
                   </div>
                 </div>
-                {hasAgentMaitrise && (
+                {interventionLocale && hasAgentMaitrise && (
                   <div className="p-2 bg-amber-50 border border-amber-200">
                     <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-800">
                       <input
@@ -1400,6 +1392,9 @@ export function NouvelleDemandeForm() {
                       />
                       Forfait Agent de maîtrise (intervention de nuit, week-end ou jour férié)
                     </label>
+                    <p className="mt-1 text-[10px] text-slate-600">
+                      Selon les heures effectuées. Les cadres ne bénéficient pas de forfait.
+                    </p>
                     {forfaitSpecialInterventionActif && (
                       <div className="mt-2 flex items-center gap-2">
                         <label htmlFor="forfait-special-intervention" className="text-[10px] text-slate-600">
@@ -1419,13 +1414,15 @@ export function NouvelleDemandeForm() {
                     )}
                   </div>
                 )}
-                <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-xs">
-                  <span className="font-bold text-slate-700">Total notes de frais</span>
-                  <span className="font-mono font-black text-slate-900">{fraisIntervention.total.toLocaleString("fr-FR")} FCFA</span>
-                </div>
+                {membresSansCategorie.length > 0 && (
+                  <p className="p-2 bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                    Catégorie à fixer par la DRH pour : {membresSansCategorie.map((m) => m.nom).join(", ")}. Leurs frais
+                    seront calculés lors du contrôle DRH.
+                  </p>
+                )}
                 <div className="flex items-center justify-between bg-orange-50 border border-orange-200 p-2 text-xs">
-                  <span className="font-black text-slate-800">Total estimé (tarif + notes de frais)</span>
-                  <span className="font-mono font-black text-[#C25E00]">{fraisInterventionTotalGlobal.toLocaleString("fr-FR")} FCFA</span>
+                  <span className="font-black text-slate-800">Total des frais de l&apos;équipe</span>
+                  <span className="font-mono font-black text-[#C25E00]">{fraisIntervention.total.toLocaleString("fr-FR")} FCFA</span>
                 </div>
               </section>
             </div>
@@ -1451,10 +1448,7 @@ export function NouvelleDemandeForm() {
                   <select
                     id="mission-collaborateur"
                     value={collaborateurMissionId}
-                    onChange={(event) => {
-                      setCollaborateurSelectionId(event.target.value);
-                      setCategorieFraisManuelle("");
-                    }}
+                    onChange={(event) => setCollaborateurSelectionId(event.target.value)}
                     disabled={isLoadingCollaborateurs || Boolean(collaborateursError) || collaborateurs.length === 0}
                     required
                     className="w-full h-10 px-3 text-xs font-semibold text-slate-900 bg-white border border-slate-300 focus:border-purple-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
@@ -1480,30 +1474,19 @@ export function NouvelleDemandeForm() {
                     </p>
                   )}
                 </div>
-                <div className="rounded border border-purple-200 bg-white p-2.5">
-                  {categorieFraisDetectee ? (
+                <div className="border border-purple-200 bg-white p-2.5">
+                  {!collaborateurMission ? (
+                    <p className="text-[11px] text-slate-500">Choisissez le collaborateur pour connaître sa catégorie de frais.</p>
+                  ) : categorieFraisDetectee ? (
                     <p className="text-[11px] text-slate-700">
-                      Catégorie déduite du poste <strong>{collaborateurMission?.poste || "—"}</strong> :{" "}
-                      <strong>{MISSION_FEE_CATEGORY_LABELS[categorieFraisDetectee]}</strong>
+                      Catégorie de frais : <strong>{MISSION_FEE_CATEGORY_LABELS[categorieFraisDetectee]}</strong>
+                      <span className="text-slate-500"> (poste « {collaborateurMission.poste} »)</span>
                     </p>
                   ) : (
-                    <>
-                      <label htmlFor="mission-categorie-frais" className="block text-slate-700 font-semibold mb-1">
-                        Catégorie de frais (poste non reconnu) *
-                      </label>
-                      <select
-                        id="mission-categorie-frais"
-                        value={categorieFraisManuelle}
-                        onChange={(event) => setCategorieFraisManuelle(event.target.value as MissionFeeCategory | "")}
-                        required
-                        className="w-full h-9 px-2 text-xs text-slate-900 bg-white border border-slate-300"
-                      >
-                        <option value="">Sélectionner une catégorie</option>
-                        {Object.entries(MISSION_FEE_CATEGORY_LABELS).map(([category, label]) => (
-                          <option key={category} value={category}>{label}</option>
-                        ))}
-                      </select>
-                    </>
+                    <p className="text-[11px] text-amber-900">
+                      Le poste « {collaborateurMission.poste || "non renseigné"} » ne permet pas de déduire la catégorie de frais.
+                      La DRH la fixera lors de son contrôle ; les frais seront calculés à ce moment-là.
+                    </p>
                   )}
                 </div>
                 <div>
@@ -1536,129 +1519,39 @@ export function NouvelleDemandeForm() {
                 />
               </div>
 
-              {/* Ligne 2 : Sélecteur de Ville (Toutes les villes de CI & International) */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="select-ville-ci" className="text-slate-800 font-bold">
-                    Lieu / Ville de destination <span className="text-red-500">*</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="mission-destination" className="block text-slate-800 font-bold mb-1">
+                    Destination <span className="text-red-500">*</span>
                   </label>
-                  <span className="text-[10px] text-slate-500 font-medium">
-                    Référentiel des villes de Côte d&apos;Ivoire & International
-                  </span>
+                  <input
+                    id="mission-destination"
+                    type="text"
+                    value={destination}
+                    onChange={(e) => setDestination(e.target.value)}
+                    placeholder="Ex. Bouaké"
+                    required
+                    className="w-full h-10 bg-white border border-slate-300 px-3 text-slate-900 text-xs focus:outline-none focus:border-purple-600"
+                  />
                 </div>
-                <div className="relative">
-                  <select
-                    id="select-ville-ci"
-                    value={villeId}
-                    onChange={(e) => setVilleId(e.target.value)}
-                    className="w-full h-10 px-3 pr-8 text-xs font-bold text-slate-900 bg-white border border-slate-300 focus:border-purple-600 focus:outline-none cursor-pointer appearance-none rounded-none"
-                  >
-                    <optgroup label="📍 Grand Abidjan & Périphérie (< 50 km)">
-                      {VILLES_CI_CATALOGUE.filter((v) => v.zone === "GRAND_ABIDJAN").map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nom} — {v.districtOuRegion} ({v.distanceKmDepuisAbidjan} km)
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="🏛️ Intérieur Zone 1 : Centre & Sud-Est (50 à 250 km)">
-                      {VILLES_CI_CATALOGUE.filter((v) => v.zone === "INTERIEUR_1").map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nom} — {v.districtOuRegion} ({v.distanceKmDepuisAbidjan} km)
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="🌾 Intérieur Zone 2 : Pôles Économiques & Ouest (250 à 450 km)">
-                      {VILLES_CI_CATALOGUE.filter((v) => v.zone === "INTERIEUR_2").map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nom} — {v.districtOuRegion} ({v.distanceKmDepuisAbidjan} km)
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="⛰️ Intérieur Zone 3 : Grand Nord & Extrême Ouest (> 450 km)">
-                      {VILLES_CI_CATALOGUE.filter((v) => v.zone === "INTERIEUR_3").map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nom} — {v.districtOuRegion} ({v.distanceKmDepuisAbidjan} km)
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="🌍 Sous-Région CEDEAO / UEMOA">
-                      {VILLES_CI_CATALOGUE.filter((v) => v.zone === "SOUS_REGION").map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nom} ({v.pays}) — {v.distanceKmDepuisAbidjan} km
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="✈️ International Hors Afrique">
-                      {VILLES_CI_CATALOGUE.filter((v) => v.zone === "INTERNATIONAL").map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nom} ({v.pays})
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 font-bold">
-                    ▼
-                  </div>
-                </div>
-
-                {/* Badge d'informations géographiques & barème officiel */}
-                <div className="mt-2 p-2.5 bg-white border border-purple-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="font-bold text-purple-950">
-                      📍 {calculMission.ville.nom}
-                    </span>
-                    <span className="text-slate-500 font-mono text-[11px]">
-                      • Distance : <strong>{calculMission.ville.distanceKmDepuisAbidjan} km</strong> ({calculMission.distanceKmAR} km A/R)
-                    </span>
-                    <span className="text-slate-500 text-[11px]">
-                      • Région : <strong>{calculMission.ville.districtOuRegion}</strong>
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 px-2 py-0.5 border border-purple-200">
-                      {categorieFraisMission
-                        ? `Barème : ${MISSION_FEE_CATEGORY_LABELS[categorieFraisMission]}`
-                        : "Catégorie de frais à sélectionner"}
-                    </span>
-                    {calculMission.ville.desserteAerienne && (
-                      <span className="text-[10px] font-semibold bg-blue-50 text-blue-700 px-1.5 py-0.5 border border-blue-200">
-                        ✈️ Desserte Air CI
-                      </span>
-                    )}
-                    {calculMission.ville.desserteFerroviaire && (
-                      <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 border border-emerald-200">
-                        🚆 Axe SITARAIL
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Ligne 3 : Moyen de Transport Officiel */}
-              <div>
-                <label htmlFor="select-transport" className="block text-slate-800 font-bold mb-1">
-                  Moyen de transport officiel <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
+                <div>
+                  <label htmlFor="select-transport" className="block text-slate-800 font-bold mb-1">
+                    Moyen de transport
+                  </label>
                   <select
                     id="select-transport"
                     value={transportCode}
                     onChange={(e) => setTransportCode(e.target.value)}
-                    className="w-full h-10 px-3 pr-8 text-xs font-bold text-slate-900 bg-white border border-slate-300 focus:border-purple-600 focus:outline-none cursor-pointer appearance-none rounded-none"
+                    className="w-full h-10 px-3 text-xs text-slate-900 bg-white border border-slate-300 focus:border-purple-600 focus:outline-none"
                   >
                     {MOYENS_TRANSPORT_CATALOGUE.map((t) => (
                       <option key={t.code} value={t.code}>
-                        {t.libelle} — {t.description}
+                        {t.libelle.split("(")[0].trim()}
                       </option>
                     ))}
                   </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 font-bold">
-                    ▼
-                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">Le transport est pris en charge par l&apos;employeur.</p>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {calculMission.transport.description}
-                </p>
               </div>
 
               <div className="p-3 bg-white border border-purple-200 flex flex-col gap-3">
@@ -1701,102 +1594,49 @@ export function NouvelleDemandeForm() {
                 </div>
               </div>
 
-              {/* Ligne 4 : CALCULATEUR DYNAMIQUE EN TEMPS RÉEL DU COÛT DE LA MISSION */}
+              {/* Frais prévisionnels — barème de la note de service 092/2026 */}
               <div className="bg-white border-2 border-purple-200 p-3.5 flex flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-purple-100 pb-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
-                    <span>⚡</span> Calcul automatique des frais prévisionnels
-                  </span>
-                  <span className="text-[11px] font-mono text-purple-700 font-bold">
-                    {joursOuvres} jour(s) de mission
-                  </span>
+                  <span className="text-xs font-bold text-purple-950">Frais prévisionnels (note de service 092/2026)</span>
+                  <span className="text-[11px] font-mono text-purple-700 font-bold">{joursOuvres} jour(s)</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-                  {/* Barème hébergement */}
-                  <div className="p-2.5 bg-slate-50 border border-slate-200 flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                      1. Hébergement
-                    </span>
-                    <span className="font-mono text-sm font-black text-slate-900">
-                      {missionFrais.hebergement.toLocaleString("fr-FR")} FCFA
-                    </span>
-                    <span className="text-[10px] text-slate-500 mt-1">
-                      {categorieFraisMission ? `${joursOuvres} j × ${BAREME_FRAIS_MISSION[categorieFraisMission].hebergement.toLocaleString("fr-FR")} FCFA/j` : "Catégorie requise"}
-                    </span>
-                  </div>
-
-                  {/* Barème restauration */}
-                  <div className="p-2.5 bg-slate-50 border border-slate-200 flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                      2. Repas
-                    </span>
-                    <span className="font-mono text-sm font-black text-slate-900">
-                      {missionFrais.restauration.toLocaleString("fr-FR")} FCFA
-                    </span>
-                    <span className="text-[10px] text-slate-500 mt-1">
-                      {categorieFraisMission ? `${joursOuvres} j × ${BAREME_FRAIS_MISSION[categorieFraisMission].restauration.toLocaleString("fr-FR")} FCFA/j` : "Catégorie requise"}
-                    </span>
-                  </div>
-
-                  {/* Carte transport */}
-                  <div className="p-2.5 bg-slate-50 border border-slate-200 flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                      3. Transport employeur
-                    </span>
-                    <span className="font-mono text-sm font-black text-slate-900">
-                      {missionFrais.deplacement.toLocaleString("fr-FR")} FCFA
-                    </span>
-                    <span className="text-[10px] text-slate-500 mt-1 truncate" title={calculMission.transport.libelle}>
-                      {calculMission.transport.libelle.split("(")[0]} ({calculMission.distanceKmAR} km A/R)
-                    </span>
-                  </div>
-
-                  {/* Total prévisionnel */}
-                  <div className="p-2.5 bg-gradient-to-br from-purple-100/70 to-orange-50 border-2 border-[#F0822A] flex flex-col justify-between">
-                    <span className="text-[10px] font-black text-[#C25E00] uppercase block mb-1">
-                      4. Total prévisionnel
-                    </span>
-                    <span className="font-mono text-base font-black text-slate-900">
-                      {fraisPrevisionnelsEffectifs.toLocaleString("fr-FR")} FCFA
-                    </span>
-                    <span className="text-[10px] font-bold text-purple-800 mt-1">
-                      Transport à la charge de l&apos;employeur
-                    </span>
-                  </div>
-                </div>
-
-                {/* Option d'ajustement exceptionnel / manuel si dérogation */}
-                <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 text-[11px]">
-                    <input
-                      type="checkbox"
-                      checked={ajustementManuelFrais}
-                      onChange={(e) => {
-                        setAjustementManuelFrais(e.target.checked);
-                        if (e.target.checked && !fraisPrevisionnelsManuels) {
-                          setFraisPrevisionnelsManuels(String(missionFrais.total));
-                        }
-                      }}
-                      className="accent-[#F0822A] rounded-none cursor-pointer"
-                    />
-                    <span>Ajustement exceptionnel du montant (sur accord préalable du responsable)</span>
-                  </label>
-
-                  {ajustementManuelFrais && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-slate-700">Montant dérogatoire :</span>
-                      <input
-                        type="number"
-                        value={fraisPrevisionnelsManuels}
-                        onChange={(e) => setFraisPrevisionnelsManuels(e.target.value)}
-                        placeholder="Montant FCFA"
-                        className="w-32 bg-white border border-[#F0822A] p-1.5 text-xs font-mono font-bold text-slate-900 outline-none rounded-none text-right"
-                      />
-                      <span className="text-xs font-mono font-bold text-slate-600">FCFA</span>
+                {categorieFraisMission ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                      <span className="text-[10px] font-bold text-slate-500 block mb-1">Hébergement</span>
+                      <span className="font-mono text-sm font-black text-slate-900">
+                        {missionFrais.hebergement.toLocaleString("fr-FR")} FCFA
+                      </span>
+                      <span className="text-[10px] text-slate-500 mt-1">
+                        {joursOuvres} × {BAREME_FRAIS_MISSION[categorieFraisMission].hebergement.toLocaleString("fr-FR")} FCFA
+                      </span>
                     </div>
-                  )}
-                </div>
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                      <span className="text-[10px] font-bold text-slate-500 block mb-1">Restauration</span>
+                      <span className="font-mono text-sm font-black text-slate-900">
+                        {missionFrais.restauration.toLocaleString("fr-FR")} FCFA
+                      </span>
+                      <span className="text-[10px] text-slate-500 mt-1">
+                        {joursOuvres} × {BAREME_FRAIS_MISSION[categorieFraisMission].restauration.toLocaleString("fr-FR")} FCFA
+                      </span>
+                    </div>
+                    <div className="p-2.5 bg-orange-50 border-2 border-[#F0822A] flex flex-col justify-between">
+                      <span className="text-[10px] font-bold text-[#C25E00] block mb-1">Total</span>
+                      <span className="font-mono text-base font-black text-slate-900">
+                        {missionFrais.total.toLocaleString("fr-FR")} FCFA
+                      </span>
+                      <span className="text-[10px] text-slate-600 mt-1">Transport en plus, pris en charge par l&apos;employeur</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-600">
+                    Les frais seront calculés dès que la catégorie de frais sera connue.
+                  </p>
+                )}
+                <p className="text-[10px] text-slate-500">
+                  Calcul sur les jours ouvrés de la période, en attendant la précision de la DRH sur l&apos;unité du barème.
+                </p>
               </div>
 
               {/* Ligne 5 : Demande d'avance de caisse / trésorerie */}
@@ -1805,13 +1645,7 @@ export function NouvelleDemandeForm() {
                   <input
                     type="checkbox"
                     checked={avanceDemandee}
-                    onChange={(e) => {
-                      const demanded = e.target.checked;
-                      setAvanceDemandee(demanded);
-                      if (demanded && !montantAvance) {
-                        setMontantAvance(String(avanceSuggeree80));
-                      }
-                    }}
+                    onChange={(e) => setAvanceDemandee(e.target.checked)}
                     className="accent-purple-600 w-4 h-4 cursor-pointer rounded-none"
                   />
                   <span className="text-xs font-bold text-slate-800">
@@ -1835,24 +1669,6 @@ export function NouvelleDemandeForm() {
                       <span className="text-xs font-mono font-bold text-slate-600">FCFA</span>
                     </div>
 
-                    {/* Raccourcis de suggestion 80% et 100% */}
-                    <div className="flex items-center gap-2 pt-1 text-[10px]">
-                      <span className="text-slate-400 font-medium">Suggestions :</span>
-                      <button
-                        type="button"
-                        onClick={() => setMontantAvance(String(avanceSuggeree80))}
-                        className="px-2 py-0.5 bg-purple-50 hover:bg-purple-100 text-purple-800 font-mono font-bold border border-purple-200 transition-colors cursor-pointer"
-                      >
-                        80% ({avanceSuggeree80.toLocaleString("fr-FR")} FCFA)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMontantAvance(String(missionFrais.total))}
-                        className="px-2 py-0.5 bg-orange-50 hover:bg-orange-100 text-[#C25E00] font-mono font-bold border border-orange-200 transition-colors cursor-pointer"
-                      >
-                        100% ({missionFrais.total.toLocaleString("fr-FR")} FCFA)
-                      </button>
-                    </div>
                   </div>
                 )}
               </div>
@@ -2119,7 +1935,10 @@ export function NouvelleDemandeForm() {
                 </div>
                 <div>
                   <span className="block text-slate-500">Site</span>
-                  <span className="font-semibold text-slate-900">{calculMission.ville.nom}</span>
+                  <span className="font-semibold text-slate-900">{destination || "À renseigner"}</span>
+                  <span className="block text-[10px] text-slate-500">
+                    {interventionLocale ? "Abidjan et villes environnantes" : "Au-delà des environs d'Abidjan"}
+                  </span>
                 </div>
                 <div>
                   <span className="block text-slate-500">Période</span>
@@ -2131,17 +1950,19 @@ export function NouvelleDemandeForm() {
                   <span className="font-semibold text-slate-900 whitespace-pre-wrap">{motif || "À renseigner"}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-                  <span className="text-slate-600">Tarif / jour</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {Number(tarifInterventionJour || 0).toLocaleString("fr-FR")} FCFA
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">Total estimé</span>
+                  <span className="font-bold text-slate-700">Frais de l&apos;équipe</span>
                   <span className="font-mono font-black text-[#C25E00]">
-                    {fraisInterventionTotalGlobal.toLocaleString("fr-FR")} FCFA
+                    {fraisIntervention.total.toLocaleString("fr-FR")} FCFA
                   </span>
                 </div>
+                {fraisInterventionTotal > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">Prestation facturée au client</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {fraisInterventionTotal.toLocaleString("fr-FR")} FCFA
+                    </span>
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -2150,15 +1971,13 @@ export function NouvelleDemandeForm() {
                   !engagementHonneur ||
                   isLoadingCollaborateurs ||
                   equipeIntervention.length === 0 ||
-                  !equipeInterventionCategoriesCompletes ||
                   !intituleIntervention.trim() ||
                   !clientProjet.trim() ||
+                  !destination.trim() ||
                   !motif.trim() ||
                   !dateDebut ||
                   !dateFin ||
-                  dateFin < dateDebut ||
-                  !Number.isFinite(Number(tarifInterventionJour)) ||
-                  Number(tarifInterventionJour) < 1
+                  dateFin < dateDebut
                 }
                 onClick={handleSubmit}
                 className="w-full px-3 py-2.5 bg-slate-900 text-white text-[11px] font-bold disabled:bg-slate-300"
@@ -2181,40 +2000,40 @@ export function NouvelleDemandeForm() {
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-600 font-medium">Destination :</span>
-                <span className="font-bold text-slate-900 truncate max-w-[170px]" title={calculMission.ville.nom}>
-                  {calculMission.ville.nom}
+                <span className="font-bold text-slate-900 truncate max-w-[170px]" title={destination}>
+                  {destination || "À renseigner"}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-600 font-medium">Moyen transport :</span>
-                <span className="font-bold text-slate-800 text-[11px] truncate max-w-[170px]" title={calculMission.transport.libelle}>
-                  {calculMission.transport.libelle.split("(")[0]}
+                <span className="text-slate-600 font-medium">Transport :</span>
+                <span className="font-bold text-slate-800 text-[11px] truncate max-w-[170px]" title={libelleTransport}>
+                  {libelleTransport}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs pt-2 border-t border-purple-200/60">
                 <span className="text-slate-700 font-bold">Frais prévisionnels :</span>
                 <span className="font-mono font-extrabold text-purple-950 text-sm">
-                  {fraisPrevisionnelsEffectifs.toLocaleString("fr-FR")} FCFA
+                  {categorieFraisMission ? `${missionFrais.total.toLocaleString("fr-FR")} FCFA` : "À fixer par la DRH"}
                 </span>
               </div>
               <div className="text-[10px] text-purple-900 bg-white p-2 border border-purple-200 leading-tight flex flex-col gap-1">
                 <div className="flex justify-between">
-                  <span>• Catégorie :</span>
+                  <span>Catégorie</span>
                   <span className="font-bold">
-                    {categorieFraisMission ? MISSION_FEE_CATEGORY_LABELS[categorieFraisMission] : "À sélectionner"}
+                    {categorieFraisMission ? MISSION_FEE_CATEGORY_LABELS[categorieFraisMission] : "À fixer par la DRH"}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>• Hébergement :</span>
+                  <span>Hébergement</span>
                   <span className="font-mono font-bold">{missionFrais.hebergement.toLocaleString("fr-FR")} FCFA</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>• Repas :</span>
+                  <span>Restauration</span>
                   <span className="font-mono font-bold">{missionFrais.restauration.toLocaleString("fr-FR")} FCFA</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>• Transport employeur ({calculMission.distanceKmAR} km A/R) :</span>
-                  <span className="font-mono font-bold">{missionFrais.deplacement.toLocaleString("fr-FR")} FCFA</span>
+                  <span>Transport</span>
+                  <span className="font-bold">Pris en charge par l&apos;employeur</span>
                 </div>
               </div>
               {avanceDemandee && montantAvance && (
