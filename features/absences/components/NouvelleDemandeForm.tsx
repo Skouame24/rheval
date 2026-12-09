@@ -668,8 +668,13 @@ export function NouvelleDemandeForm() {
       return;
     }
 
-    if (isIntervention && (!Number.isFinite(Number(tarifInterventionJour)) || Number(tarifInterventionJour) <= 0)) {
-      toast.attention("Veuillez renseigner un tarif journalier valide.");
+    if (isIntervention && tarifInterventionJour !== "" && (!Number.isFinite(Number(tarifInterventionJour)) || Number(tarifInterventionJour) < 0)) {
+      toast.attention("Veuillez renseigner un tarif contractuel valide (ou laissez le champ vide).");
+      return;
+    }
+
+    if (motifActif.famille === "MISSIONS" && isLoadingCollaborateurs) {
+      toast.attention("L'annuaire des collaborateurs est en cours de chargement, réessayez dans un instant.");
       return;
     }
 
@@ -1802,16 +1807,11 @@ export function NouvelleDemandeForm() {
           <div className="pt-2 flex justify-end">
             <button
               type="button"
-              disabled={
-                isSubmitting ||
-                !engagementHonneur ||
-                (motifActif.famille === "MISSIONS" &&
-                  (isLoadingCollaborateurs ||
-                    (!isIntervention && (!collaborateurMissionId || !categorieFraisMission))))
-              }
+              // Toujours cliquable : un formulaire incomplet affiche ce qui manque (handleSubmit)
+              disabled={isSubmitting}
               onClick={handleSubmit}
               className={`inline-flex items-center justify-center gap-2 px-8 py-3 text-xs font-black text-white shadow-md cursor-pointer transition-all ${
-                isSubmitting || !engagementHonneur
+                isSubmitting
                   ? "bg-slate-300 cursor-not-allowed shadow-none"
                   : "bg-gradient-to-r from-[#F0822A] to-[#D96F1D] hover:from-[#D96F1D] hover:to-[#B95914] active:scale-[0.99] hover:shadow-lg"
               }`}
@@ -1966,21 +1966,9 @@ export function NouvelleDemandeForm() {
               </div>
               <button
                 type="button"
-                disabled={
-                  isSubmitting ||
-                  !engagementHonneur ||
-                  isLoadingCollaborateurs ||
-                  equipeIntervention.length === 0 ||
-                  !intituleIntervention.trim() ||
-                  !clientProjet.trim() ||
-                  !destination.trim() ||
-                  !motif.trim() ||
-                  !dateDebut ||
-                  !dateFin ||
-                  dateFin < dateDebut
-                }
+                disabled={isSubmitting}
                 onClick={handleSubmit}
-                className="w-full px-3 py-2.5 bg-slate-900 text-white text-[11px] font-bold disabled:bg-slate-300"
+                className="w-full px-3 py-2.5 bg-slate-900 hover:bg-black text-white text-[11px] font-bold disabled:bg-slate-300"
               >
                 {isSubmitting ? "Transmission en cours…" : "Transmettre la fiche d'intervention"}
               </button>
