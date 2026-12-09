@@ -62,3 +62,9 @@ export const IconeAttention = ({ taille = 18, className }: P) => (
 export const IconeRemboursement = ({ taille = 18, className }: P) => (
   <svg {...base(taille, className)}><path d="M3 7h13a5 5 0 0 1 0 10H8" /><polyline points="7 3 3 7 7 11" /><path d="M8 13l-3 4 3 4" /></svg>
 );
+export const IconeHistorique = ({ taille = 18, className }: P) => (
+  <svg {...base(taille, className)}><path d="M3 12a9 9 0 1 0 3-6.7" /><polyline points="3 3 3 8 8 8" /><polyline points="12 7 12 12 15 14" /></svg>
+);
+export const IconeRecherche = ({ taille = 18, className }: P) => (
+  <svg {...base(taille, className)}><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+);

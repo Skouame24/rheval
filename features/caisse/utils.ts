@@ -147,3 +147,6 @@ export const EXPLICATION_TYPE: Record<string, string> = {
 
 /** Types pour lesquels la facture ou le reçu est exigé dès la demande */
 export const JUSTIFICATIF_OBLIGATOIRE = ["DEPENSE", "REMBOURSEMENT"];
+
+/** Dossiers terminés : réglés et comptabilisés, ou annulés. Ils quittent « Mes demandes » pour l'historique. */
+export const STATUTS_CLOS = ["COMPTABILISEE", "ANNULEE"];

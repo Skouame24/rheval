@@ -17,7 +17,7 @@ import { notificationsApi, type AppNotification } from "@/lib/api/notifications.
 import { ChangerProfilDemo } from "@/features/auth/components/ChangerProfilDemo";
 import { useCaisse } from "../CaisseContext";
 import { LIBELLE_ROLE } from "../utils";
-import { IconeAFaire, IconeAccueil, IconeAttention, IconeCaisse, IconeCloche, IconeDossiers, IconeReglages } from "./Icones";
+import { IconeAFaire, IconeAccueil, IconeAttention, IconeCaisse, IconeCloche, IconeDossiers, IconeHistorique, IconeReglages } from "./Icones";
 
 interface Lien {
   label: string;
@@ -31,6 +31,7 @@ const TITRES: Array<[string, string]> = [
   ["/caisse/nouvelle", "Nouvelle demande"],
   ["/caisse/demandes/", "Dossier"],
   ["/caisse/demandes", "Mes demandes"],
+  ["/caisse/historique", "Historique"],
   ["/caisse/a-faire", "À faire"],
   ["/caisse/gestion", "Gestion de la caisse"],
   ["/caisse/reglages", "Réglages"],
@@ -179,6 +180,7 @@ export function CaisseShell({ children }: { children: React.ReactNode }) {
       liens: [
         { label: "Accueil", href: "/caisse", icone: <IconeAccueil />, visible: true },
         { label: "Mes demandes", href: "/caisse/demandes", icone: <IconeDossiers />, visible: true },
+        { label: "Historique", href: "/caisse/historique", icone: <IconeHistorique />, visible: true },
       ],
     },
     {

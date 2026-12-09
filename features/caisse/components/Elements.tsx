@@ -203,7 +203,7 @@ const ACTEUR_AVAL: Record<string, string> = { CAISSIER: "Caissier", COMPTABLE: "
  * phase 1 = demande puis une validation par niveau ; phase 2 = 6. édition et archivage de la pièce (GED),
  * 7. sortie de caisse et bon (hors GED), 8. scan du bon et archivage, 9. comptabilisation.
  */
-export function Parcours({ d }: { d: Pick<DemandeCaisse, "statut" | "circuit" | "etape" | "superieurId" | "type"> }) {
+export function Parcours({ d, compact = false }: { d: Pick<DemandeCaisse, "statut" | "circuit" | "etape" | "superieurId" | "type">; compact?: boolean }) {
   const roles = (d.circuit?.etapes ?? [{ ordre: 1, role: "SUPERIEUR" }, { ordre: 2, role: "TRESORIER" }, { ordre: 3, role: "DFC" }, { ordre: 4, role: "DG" }])
     .slice()
     .sort((a, b) => a.ordre - b.ordre)
@@ -229,6 +229,31 @@ export function Parcours({ d }: { d: Pick<DemandeCaisse, "statut" | "circuit" | 
   else if (d.statut === "COMPTABILISEE") courant = steps.length;
   else courant = -1; // annulée
   const retour = d.statut === "RETOURNEE";
+
+  // Version des listes : une barre de segments et une seule ligne, la frise détaillée reste sur la fiche
+  if (compact) {
+    const annulee = courant === -1;
+    const termine = courant >= steps.length;
+    const libelle = annulee ? "Demande annulée" : termine ? "Terminé : dossier comptabilisé" : retour ? "À corriger par le demandeur" : steps[courant]!.label;
+    return (
+      <div>
+        <div className="flex gap-1" aria-hidden>
+          {steps.map((s, i) => (
+            <span
+              key={`${s.label}-${i}`}
+              className={`h-1.5 flex-1 ${
+                annulee ? "bg-slate-200" : retour && i === 0 ? "bg-red-600" : i < courant && !retour ? "bg-slate-900" : i === courant ? "bg-[#F0822A]" : "bg-slate-200"
+              }`}
+            />
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs text-slate-500">
+          {!annulee && !termine && <span className="font-semibold text-slate-700 tabular-nums">Étape {courant + 1} sur {steps.length} · </span>}
+          {libelle}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-start overflow-x-auto pb-1">
@@ -283,7 +308,7 @@ export function CarteDossier({ d, moi, montrerDemandeur = false, pied }: { d: De
         </div>
         <p className={`text-sm mt-3 ${enAttenteDeMoi ? "text-red-700 font-semibold" : "text-slate-700"}`}>{phraseStatut(d, moi)}</p>
         <div className="mt-3">
-          <Parcours d={d} />
+          <Parcours d={d} compact />
         </div>
       </Link>
       {pied && <div className="border-t border-slate-100 px-4 py-3">{pied}</div>}
