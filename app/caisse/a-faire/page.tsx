@@ -5,7 +5,8 @@ import Link from "next/link";
 import { caisseApi, type DemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse, useCaisse } from "@/features/caisse/CaisseContext";
-import { Bouton, CarteDossier, Chargement, TitrePage } from "@/features/caisse/components/Elements";
+import { Bouton, CarteDossier, Chargement, EtatVide, TitrePage } from "@/features/caisse/components/Elements";
+import { IconeAFaire } from "@/features/caisse/components/Icones";
 import { actionAttendue } from "@/features/caisse/utils";
 
 const GROUPES = [
@@ -57,8 +58,18 @@ function DecisionRapide({ d, apres }: { d: DemandeCaisse; apres: () => void }) {
 }
 
 export default function AFaireCaisse() {
-  const { profil } = useCaisse();
+  const { profil, aRole } = useCaisse();
   const [liste, setListe] = useState<DemandeCaisse[] | null>(null);
+
+  // Ce qui arrivera ici, selon les rôles de la personne
+  const points = [
+    "Si vous êtes responsable d’une équipe : les demandes de vos collaborateurs, à valider ou refuser.",
+    ...(aRole("TRESORIER") ? ["Trésorerie : les demandes validées par les responsables, à contrôler."] : []),
+    ...(aRole("DFC") ? ["DFC : les demandes validées par la Trésorerie."] : []),
+    ...(aRole("DG") ? ["Direction Générale : les demandes validées par la DFC, pour accord final."] : []),
+    ...(aRole("CAISSIER") ? ["Caisse : les avances accordées, pièce à éditer, argent à remettre, bon signé à joindre."] : []),
+    ...(aRole("COMPTABLE") ? ["Comptabilité : les dépenses accordées à payer, puis tous les dossiers à comptabiliser."] : []),
+  ];
 
   const charger = useCallback(() => {
     caisseApi.lister("a-traiter").then(setListe).catch((e) => toast.depuisErreur(e, "La liste n’a pas pu être chargée."));
@@ -67,9 +78,15 @@ export default function AFaireCaisse() {
 
   return (
     <div>
-      <TitrePage titre="À faire" sousTitre="Les dossiers qui attendent votre action. Un bouton par dossier : il dit quoi faire." />
+      <TitrePage titre="À faire" sousTitre="Les dossiers qui attendent une action de votre part. Chaque carte dit quoi faire, avec un seul bouton." />
       {!liste ? <Chargement /> : liste.length === 0 ? (
-        <p className="text-sm text-slate-500 bg-white border border-slate-200 p-5">Rien ne vous attend. Vous serez prévenu dès qu’un dossier arrive.</p>
+        <EtatVide
+          icone={<IconeAFaire taille={26} />}
+          titre="Rien à traiter pour le moment"
+          texte="Vous êtes à jour. Dès qu’un dossier a besoin de vous, il apparaît ici et vous recevez une notification (cloche en haut à droite et e-mail)."
+          points={points}
+          action={<Link href="/caisse" className="text-sm font-bold text-[#C25E00] hover:underline">Retour à l’accueil</Link>}
+        />
       ) : (
         <div className="flex flex-col gap-6">
           {GROUPES.map((g) => {

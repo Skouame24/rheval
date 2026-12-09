@@ -182,3 +182,22 @@ export function TableauDemandes({ demandes, vide, montrerDemandeur = false }: { 
     </div>
   );
 }
+
+/** État vide explicite : ce qui apparaîtra ici, et quoi faire en attendant */
+export function EtatVide({ icone, titre, texte, points, action }: { icone: React.ReactNode; titre: string; texte?: string; points?: string[]; action?: React.ReactNode }) {
+  return (
+    <div className="bg-white border border-dashed border-slate-300 p-8 flex flex-col items-center text-center">
+      <div className="w-14 h-14 flex items-center justify-center bg-orange-50 text-[#F0822A] border border-orange-100">{icone}</div>
+      <p className="font-black text-slate-900 mt-4">{titre}</p>
+      {texte && <p className="text-sm text-slate-500 mt-1 max-w-lg">{texte}</p>}
+      {points && points.length > 0 && (
+        <ul className="mt-4 text-left text-sm text-slate-600 flex flex-col gap-2 max-w-lg">
+          {points.map((p) => (
+            <li key={p} className="flex gap-2"><span className="mt-2 w-1.5 h-1.5 shrink-0 bg-[#F0822A]" />{p}</li>
+          ))}
+        </ul>
+      )}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
