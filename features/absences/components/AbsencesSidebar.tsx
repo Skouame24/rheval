@@ -85,7 +85,7 @@ export function AbsencesSidebar() {
             ]
           : []),
         {
-          label: isMissionArea ? "Missions du département" : "Congés & permissions du département",
+          label: isMissionArea ? "Mes missions" : "Mes demandes",
           href: isMissionArea ? "/absences/missions/demandes" : "/absences/demandes",
           icon: (
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -93,6 +93,17 @@ export function AbsencesSidebar() {
               <polyline points="14 2 14 8 20 8" />
               <line x1="16" y1="13" x2="8" y2="13" />
               <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+          ),
+        },
+        {
+          label: "Historique",
+          href: isMissionArea ? "/absences/missions/historique" : "/absences/historique",
+          icon: (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <polyline points="3 3 3 8 8 8" />
+              <polyline points="12 7 12 12 15 14" />
             </svg>
           ),
         },

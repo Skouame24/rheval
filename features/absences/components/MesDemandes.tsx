@@ -1,13 +1,8 @@
 // ============================================================
-// app/absences/demandes/page.tsx
-// Écran "Mes demandes" complet et corporate
-// Conforme à tous les points d'amélioration ergonomiques :
-//  - Actions contextuelles par ligne : "Corriger" si retour, "Télécharger PDF" si approuvée, "Annuler" si en cours, "Consulter"
-//  - Motif de révision affiché directement sous forme d'infobulle/bandeau visible
-//  - Référence et statuts sans coupure de ligne (whitespace-nowrap)
-//  - Filtres complets : Tous les statuts du cycle de vie
-//  - Recherche par référence/texte, Tri et Pagination
-//  - Cartes du haut cliquables filtrant le tableau
+// Mes demandes (congés, permissions, missions & interventions)
+//  - Vue « actives » : ce qui est en cours, à corriger ou approuvé à venir
+//  - Vue « historique » : demandes terminées, refusées ou annulées
+//  - Mes demandes d'abord ; l'équipe (pour un responsable) dans un onglet séparé
 // ============================================================
 
 "use client";
@@ -17,7 +12,7 @@ import { PiecesJointesListe } from "@/features/absences/components/PiecesJointes
 import { DocumentMission, estDocumentMission, STYLE_IMPRESSION } from "./DocumentMission";
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
 import { DemandeRHItem, StatutDemandeRH } from "@/types/absences.types";
 import { DemandeWorkflowStepper } from "@/features/absences/components/DemandeWorkflowStepper";
@@ -26,689 +21,537 @@ import { isMissionDemande } from "@/features/absences/utils/demandes";
 function normalizeSearch(value: string) {
   return value
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .toLocaleLowerCase()
     .trim();
 }
 
-export function MesDemandesContent() {
+const EN_VALIDATION: StatutDemandeRH[] = ["SOUMISE", "EN_VALIDATION_N1", "EN_VALIDATION_DRH", "EN_VALIDATION_DG"];
+const APPROUVEES: StatutDemandeRH[] = ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"];
+const A_COMPLETER: StatutDemandeRH[] = ["RETOURNEE_EMPLOYE", "BROUILLON"];
+const PAR_PAGE = 20;
+
+type Onglet = "toutes" | "corriger" | "validation" | "approuvees";
+type Ton = "action" | "attente" | "ok" | "neutre";
+
+const jourIso = (iso?: string) => (iso || "").slice(0, 10);
+
+/** Une demande est close quand elle ne demande plus rien à personne. */
+function estClose(d: DemandeRHItem, aujourdhui: string) {
+  if (d.statut === "REFUSEE_DEFINITIVEMENT" || d.statut === "ANNULEE" || d.statut === "EXPIREE") return true;
+  return APPROUVEES.includes(d.statut) && jourIso(d.dateFin) < aujourdhui;
+}
+
+function dateFr(iso?: string) {
+  if (!iso) return "—";
+  const [a, m, j] = iso.slice(0, 10).split("-");
+  return `${j}/${m}/${a}`;
+}
+
+function dateCourte(iso?: string) {
+  if (!iso) return "—";
+  return new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+/** Objet lisible : le motif sans les détails techniques entre crochets. */
+function objetDe(d: DemandeRHItem) {
+  if (d.typeDemande === "INTERVENTION_TERRAIN" && d.intituleIntervention) return d.intituleIntervention;
+  const base = (d.motif || "").split(" [")[0].replace(/^\[[^\]]*\]\s*/, "").trim();
+  return base || d.libelleType;
+}
+
+/** Où en est la demande, en une phrase, et ce que la personne doit faire. */
+function situation(d: DemandeRHItem, aujourdhui: string): { texte: string; ton: Ton; etape: number } {
+  const mission = isMissionDemande(d);
+  switch (d.statut) {
+    case "BROUILLON":
+      return { texte: "Brouillon, pas encore envoyée", ton: "action", etape: 0 };
+    case "RETOURNEE_EMPLOYE":
+      return { texte: "Renvoyée pour correction", ton: "action", etape: 1 };
+    case "SOUMISE":
+    case "EN_VALIDATION_N1":
+      return { texte: "Chez votre supérieur hiérarchique", ton: "attente", etape: 1 };
+    case "EN_VALIDATION_DRH":
+      return { texte: "Contrôle par la DRH", ton: "attente", etape: 2 };
+    case "EN_VALIDATION_DG":
+      return { texte: mission ? "Signature de la Direction générale" : "Accord de la Direction générale", ton: "attente", etape: 3 };
+    case "APPROUVEE":
+    case "PERMISSION_EDITEE":
+    case "ARCHIVEE": {
+      if (jourIso(d.dateDebut) > aujourdhui)
+        return { texte: `Approuvée, ${mission ? "départ" : "début"} le ${dateCourte(d.dateDebut)}`, ton: "ok", etape: 4 };
+      if (jourIso(d.dateFin) >= aujourdhui) return { texte: "Approuvée, en cours", ton: "ok", etape: 4 };
+      return { texte: "Terminée", ton: "neutre", etape: 4 };
+    }
+    case "REFUSEE_DEFINITIVEMENT":
+      return { texte: "Refusée", ton: "neutre", etape: 0 };
+    case "ANNULEE":
+      return { texte: "Annulée", ton: "neutre", etape: 0 };
+    default:
+      return { texte: "Expirée", ton: "neutre", etape: 0 };
+  }
+}
+
+const TONS: Record<Ton, string> = {
+  action: "text-red-800 bg-red-50 border-red-200",
+  attente: "text-amber-900 bg-amber-50 border-amber-200",
+  ok: "text-emerald-900 bg-emerald-50 border-emerald-200",
+  neutre: "text-slate-700 bg-slate-100 border-slate-200",
+};
+
+function Progression({ etape, ton }: { etape: number; ton: Ton }) {
+  const couleur = ton === "ok" ? "bg-emerald-600" : ton === "action" ? "bg-red-500" : "bg-[#F0822A]";
+  return (
+    <div className="flex gap-0.5" aria-hidden>
+      {[1, 2, 3, 4].map((i) => (
+        <span key={i} className={`h-1 w-6 ${i <= etape ? couleur : "bg-slate-200"}`} />
+      ))}
+    </div>
+  );
+}
+
+export function MesDemandesContent({ vue = "actives" }: { vue?: "actives" | "historique" }) {
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { currentPersona, demandes, annulerDemande, isLoading } = useAbsences();
   const univers =
     pathname.startsWith("/absences/missions") || searchParams.get("univers") === "MISSIONS"
       ? "MISSIONS"
       : "CONGES";
-  const department = currentPersona.departement?.trim() || "";
-  const normalizedDepartment = normalizeSearch(department);
-  const scopedDemandes = useMemo(
+  const base = univers === "MISSIONS" ? "/absences/missions" : "/absences";
+  const historique = vue === "historique";
+  const [aujourdhui] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const estAMoi = (d: DemandeRHItem) =>
+    d.demandeur.id === currentPersona.id ||
+    (Boolean(d.demandeur.email) && d.demandeur.email.toLocaleLowerCase() === currentPersona.email.toLocaleLowerCase()) ||
+    (Boolean(d.ordreDonneAId) && d.ordreDonneAId === currentPersona.id);
+
+  // Demandes de cet univers (congés ou missions), actives ou closes selon la vue
+  const duUnivers = useMemo(
     () =>
-      demandes.filter((demande) => {
-        const isMission = isMissionDemande(demande);
-        if (
-          !normalizedDepartment ||
-          normalizeSearch(demande.demandeur.departement || "") !== normalizedDepartment
-        ) return false;
-        if (univers === "CONGES") return !isMission;
-        if (univers === "MISSIONS") return isMission;
-        return true;
-      }),
-    [demandes, normalizedDepartment, univers],
+      demandes.filter((d) => (univers === "MISSIONS" ? isMissionDemande(d) : !isMissionDemande(d))),
+    [demandes, univers],
+  );
+  const dansLaVue = useMemo(
+    () => duUnivers.filter((d) => estClose(d, aujourdhui) === historique),
+    [duUnivers, aujourdhui, historique],
   );
 
-  // Filtres
-  const [filterStatut, setFilterStatut] = useState<string>("TOUS");
-  const [filterType, setFilterType] = useState<string>("TOUS");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [periodStart, setPeriodStart] = useState("");
-  const [periodEnd, setPeriodEnd] = useState("");
-  const [sortBy, setSortBy] = useState<"DATE_DESC" | "DATE_ASC" | "DUREE">("DATE_DESC");
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const itemsPerPage = 8;
+  // Portée : mes demandes / mon équipe (onglet visible seulement s'il y a des demandes d'autres personnes)
+  const [portee, setPortee] = useState<"moi" | "equipe">(searchParams.get("portee") === "equipe" ? "equipe" : "moi");
+  const miennes = useMemo(() => dansLaVue.filter(estAMoi), [dansLaVue, currentPersona]); // eslint-disable-line react-hooks/exhaustive-deps
+  const equipe = useMemo(() => dansLaVue.filter((d) => !estAMoi(d)), [dansLaVue, currentPersona]); // eslint-disable-line react-hooks/exhaustive-deps
+  const source = portee === "equipe" ? equipe : miennes;
+
+  // Filtres (conservés dans l'URL pour le bouton retour)
+  const statutInitial = searchParams.get("statut");
+  const ongletInitial: Onglet =
+    statutInitial === "RETOUR" ? "corriger" : statutInitial === "EN_COURS" ? "validation" : statutInitial === "APPROUVEE" ? "approuvees" : ((searchParams.get("etat") as Onglet) || "toutes");
+  const [onglet, setOnglet] = useState<Onglet>(ongletInitial);
+  const [filtreType, setFiltreType] = useState(searchParams.get("type") || "TOUS");
+  const [recherche, setRecherche] = useState(searchParams.get("q") || "");
+  const [annee, setAnnee] = useState(searchParams.get("annee") || "TOUTES");
+  const [issue, setIssue] = useState(searchParams.get("issue") || "TOUTES");
+  const [limite, setLimite] = useState(PAR_PAGE);
+
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (univers === "MISSIONS" && !pathname.startsWith("/absences/missions")) p.set("univers", "MISSIONS");
+    if (portee !== "moi") p.set("portee", portee);
+    if (!historique && onglet !== "toutes") p.set("etat", onglet);
+    if (filtreType !== "TOUS") p.set("type", filtreType);
+    if (recherche.trim()) p.set("q", recherche.trim());
+    if (historique && annee !== "TOUTES") p.set("annee", annee);
+    if (historique && issue !== "TOUTES") p.set("issue", issue);
+    const qs = p.toString();
+    const t = setTimeout(() => router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false }), 300);
+    return () => clearTimeout(t);
+  }, [portee, onglet, filtreType, recherche, annee, issue, historique, pathname, router, univers]);
+
+  const compte = useMemo(
+    () => ({
+      toutes: source.length,
+      corriger: source.filter((d) => A_COMPLETER.includes(d.statut)).length,
+      validation: source.filter((d) => EN_VALIDATION.includes(d.statut)).length,
+      approuvees: source.filter((d) => APPROUVEES.includes(d.statut)).length,
+    }),
+    [source],
+  );
+
+  const typesDisponibles = useMemo(() => {
+    const m = new Map<string, string>();
+    duUnivers.forEach((d) => m.set(d.typeDemande, d.libelleType));
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "fr"));
+  }, [duUnivers]);
+
+  const annees = useMemo(
+    () => [...new Set(dansLaVue.map((d) => jourIso(d.dateDebut).slice(0, 4)).filter(Boolean))].sort().reverse(),
+    [dansLaVue],
+  );
+
+  const filtrees = useMemo(() => {
+    const q = normalizeSearch(recherche);
+    const priorite = (d: DemandeRHItem) =>
+      A_COMPLETER.includes(d.statut) ? 0 : EN_VALIDATION.includes(d.statut) ? 1 : 2;
+    return source
+      .filter((d) => {
+        if (!historique) {
+          if (onglet === "corriger" && !A_COMPLETER.includes(d.statut)) return false;
+          if (onglet === "validation" && !EN_VALIDATION.includes(d.statut)) return false;
+          if (onglet === "approuvees" && !APPROUVEES.includes(d.statut)) return false;
+        } else {
+          if (annee !== "TOUTES" && !jourIso(d.dateDebut).startsWith(annee)) return false;
+          if (issue === "TERMINEE" && !APPROUVEES.includes(d.statut)) return false;
+          if (issue === "REFUSEE" && d.statut !== "REFUSEE_DEFINITIVEMENT") return false;
+          if (issue === "ANNULEE" && !["ANNULEE", "EXPIREE"].includes(d.statut)) return false;
+        }
+        if (filtreType !== "TOUS" && d.typeDemande !== filtreType) return false;
+        if (q) {
+          const champs = [
+            d.demandeur.prenom, d.demandeur.nom, d.codeReference, d.numeroOrdreMission, d.numeroTitre,
+            d.libelleType, d.motif, d.destination, d.clientProjet, d.intituleIntervention,
+          ];
+          if (!champs.some((v) => normalizeSearch(v || "").includes(q))) return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        historique
+          ? jourIso(b.dateDebut).localeCompare(jourIso(a.dateDebut))
+          : priorite(a) - priorite(b) || jourIso(a.dateDebut).localeCompare(jourIso(b.dateDebut)),
+      );
+  }, [source, onglet, filtreType, recherche, annee, issue, historique]);
+
+  const visibles = filtrees.slice(0, limite);
+  const filtresActifs = filtreType !== "TOUS" || recherche.trim() !== "" || annee !== "TOUTES" || issue !== "TOUTES";
+  const reinitialiser = () => {
+    setFiltreType("TOUS");
+    setRecherche("");
+    setAnnee("TOUTES");
+    setIssue("TOUTES");
+    setLimite(PAR_PAGE);
+  };
+
+  // Regroupement par mois pour l'historique
+  const groupes = useMemo(() => {
+    if (!historique) return [{ cle: "", libelle: "", items: visibles }];
+    const m = new Map<string, DemandeRHItem[]>();
+    visibles.forEach((d) => {
+      const cle = jourIso(d.dateDebut).slice(0, 7);
+      m.set(cle, [...(m.get(cle) || []), d]);
+    });
+    return [...m.entries()].map(([cle, items]) => ({
+      cle,
+      libelle: new Date(`${cle}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }),
+      items,
+    }));
+  }, [visibles, historique]);
 
   const [selectedDemande, setSelectedDemande] = useState<DemandeRHItem | null>(null);
   const [demandeToCancel, setDemandeToCancel] = useState<DemandeRHItem | null>(null);
-  // Ordre de mission / commande d'intervention ouvert(e) pour impression
   const [documentOuvert, setDocumentOuvert] = useState<DemandeRHItem | null>(null);
+  const formatDateFr = dateFr;
 
-  // Synchronisation avec les query params si on vient du dashboard
-  useEffect(() => {
-    const statutParam = searchParams.get("statut");
-    if (statutParam) {
-      setFilterStatut(statutParam);
-    }
-    setFilterType("TOUS");
-    setCurrentPage(1);
-  }, [searchParams, pathname]);
+  const libelleMes = univers === "MISSIONS" ? "Mes missions" : "Mes congés & permissions";
+  const lienNouvelle =
+    univers === "MISSIONS"
+      ? "/absences/missions/nouvelle?type=MISSION_DEPLACEMENT&univers=MISSIONS"
+      : "/absences/nouvelle?type=CONGES_ANNUELS&univers=CONGES";
+  const lienCorriger = (d: DemandeRHItem) =>
+    univers === "MISSIONS"
+      ? `/absences/missions/nouvelle?edit=${d.id}&univers=MISSIONS`
+      : `/absences/nouvelle?edit=${d.id}&univers=CONGES`;
 
-  // Filtrage combiné rigoureux
-  const filteredDemandes = useMemo(() => {
-    if (periodStart && periodEnd && periodStart > periodEnd) return [];
-
-    return scopedDemandes
-      .filter((dem) => {
-        // Filtre Statut étendu (cycle de vie complet)
-        if (filterStatut === "EN_COURS") {
-          if (!["EN_VALIDATION_N1", "EN_VALIDATION_DRH", "EN_VALIDATION_DG"].includes(dem.statut)) return false;
-        } else if (filterStatut === "APPROUVEE") {
-          if (!["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(dem.statut)) return false;
-        } else if (filterStatut === "RETOUR") {
-          if (dem.statut !== "RETOURNEE_EMPLOYE") return false;
-        } else if (filterStatut === "BROUILLON") {
-          if (dem.statut !== "BROUILLON") return false;
-        } else if (filterStatut === "REFUSEE") {
-          if (dem.statut !== "REFUSEE_DEFINITIVEMENT") return false;
-        } else if (filterStatut === "ANNULEE") {
-          if (dem.statut !== "ANNULEE") return false;
-        }
-
-        // Filtre Type
-        if (filterType !== "TOUS" && dem.typeDemande !== filterType) {
-          return false;
-        }
-
-        // Recherche dans le collaborateur, la référence et le contenu de la demande.
-        if (searchQuery.trim() !== "") {
-          const q = normalizeSearch(searchQuery);
-          const demandeur = dem.demandeur;
-          const searchableValues = [
-            demandeur.prenom,
-            demandeur.nom,
-            demandeur.matricule,
-            demandeur.email,
-            dem.codeReference,
-            dem.numeroOrdreMission,
-            dem.libelleType,
-            dem.motif,
-          ];
-          const match = searchableValues.some((value) =>
-            normalizeSearch(value || "").includes(q),
-          );
-          if (!match) return false;
-        }
-
-        if (periodStart || periodEnd) {
-          const startDate = dem.dateDebut?.slice(0, 10) || "";
-          const endDate = dem.dateFin?.slice(0, 10) || startDate;
-          if (!startDate || !endDate) return false;
-          if (periodStart && endDate < periodStart) return false;
-          if (periodEnd && startDate > periodEnd) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === "DATE_DESC") {
-          return new Date(b.dateCreation).getTime() - new Date(a.dateCreation).getTime();
-        } else if (sortBy === "DATE_ASC") {
-          return new Date(a.dateCreation).getTime() - new Date(b.dateCreation).getTime();
-        } else if (sortBy === "DUREE") {
-          return b.nombreJoursOuvres - a.nombreJoursOuvres;
-        }
-        return 0;
-      });
-  }, [scopedDemandes, filterStatut, filterType, searchQuery, periodStart, periodEnd, sortBy]);
-
-  // Pagination
-  const totalPages = Math.ceil(filteredDemandes.length / itemsPerPage) || 1;
-  const paginatedDemandes = filteredDemandes.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
-
-  const getStatusBadge = (statut: StatutDemandeRH) => {
-    switch (statut) {
-      case "EN_VALIDATION_N1":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 px-2 py-0.5 border border-amber-300 whitespace-nowrap">
-            <span className="w-1.5 h-1.5 bg-amber-600 rounded-full" />
-            En attente Supérieur
-          </span>
-        );
-      case "EN_VALIDATION_DRH":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 px-2 py-0.5 border border-amber-300 whitespace-nowrap">
-            <span className="w-1.5 h-1.5 bg-amber-600 rounded-full" />
-            Contrôle DRH
-          </span>
-        );
-      case "EN_VALIDATION_DG":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-900 bg-purple-50 px-2 py-0.5 border border-purple-300 whitespace-nowrap">
-            <span className="w-1.5 h-1.5 bg-purple-600 rounded-full" />
-            Validation Direction
-          </span>
-        );
-      case "APPROUVEE":
-      case "PERMISSION_EDITEE":
-      case "ARCHIVEE":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-900 bg-emerald-50 px-2 py-0.5 border border-emerald-300 whitespace-nowrap">
-            <span className="w-1.5 h-1.5 bg-emerald-700 rounded-full" />
-            Approuvée
-          </span>
-        );
-      case "RETOURNEE_EMPLOYE":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-900 bg-red-50 px-2 py-0.5 border border-red-300 whitespace-nowrap">
-            <span className="w-1.5 h-1.5 bg-red-600 rounded-full" />
-            À corriger
-          </span>
-        );
-      case "REFUSEE_DEFINITIVEMENT":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 border border-slate-300 whitespace-nowrap">
-            Refusée
-          </span>
-        );
-      case "ANNULEE":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 border border-slate-200 whitespace-nowrap">
-            Annulée
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 bg-slate-50 px-2 py-0.5 border border-slate-200 whitespace-nowrap">
-            {statut}
-          </span>
-        );
-    }
-  };
-
-  const formatDateFr = (isoStr: string) => {
-    if (!isoStr) return "-";
-    const parts = isoStr.split("T")[0].split("-");
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  };
+  const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
+    { id: "toutes", libelle: "Toutes" },
+    { id: "corriger", libelle: "À corriger" },
+    { id: "validation", libelle: "En validation" },
+    { id: "approuvees", libelle: univers === "MISSIONS" ? "Approuvées, à venir" : "Approuvées" },
+  ];
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* ── EN-TÊTE HARMONISÉ AVEC IDENTITÉ AGILLY ORANGE ── */}
-      <div className="bg-white border border-slate-200 border-t-4 border-t-[#F0822A] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+    <div className="flex flex-col gap-5">
+      {/* ── En-tête ── */}
+      <div className="bg-white border border-slate-200 border-t-4 border-t-[#F0822A] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 bg-[#F0822A] shadow-xs" />
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">
-              {univers === "MISSIONS"
-                ? "Missions & interventions du département"
-                : univers === "CONGES"
-                  ? "Congés & permissions du département"
-                  : "Demandes d'absences du département"}
-            </h1>
-          </div>
+          <h1 className="text-xl font-black text-slate-900 tracking-tight">
+            {historique ? `Historique — ${libelleMes.toLowerCase()}` : libelleMes}
+          </h1>
           <p className="text-xs text-slate-600 mt-1">
-            Demandes des collaborateurs de votre département, filtrées par personne, période et statut.
+            {historique
+              ? "Demandes terminées, refusées ou annulées."
+              : "Où en sont vos demandes, et ce qu'il vous reste à faire."}
           </p>
         </div>
-
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Link
-            href={univers === "MISSIONS" ? "/absences/missions" : "/absences"}
-            className="text-xs font-bold text-slate-700 hover:text-[#C25E00] border border-slate-300 hover:border-[#F0822A] px-3.5 py-1.5 bg-white transition-all shadow-2xs"
+            href={historique ? `${base}/demandes` : `${base}/historique`}
+            className="text-xs font-bold text-slate-700 hover:text-[#C25E00] border border-slate-300 hover:border-[#F0822A] px-3.5 py-2 bg-white"
           >
-            &larr; Tableau de bord
+            {historique ? "Demandes en cours" : "Voir l'historique"}
           </Link>
-          <Link
-            href={
-              univers === "MISSIONS"
-                ? "/absences/missions/nouvelle?type=MISSION_DEPLACEMENT&univers=MISSIONS"
-                : univers === "CONGES"
-                  ? "/absences/nouvelle?type=CONGES_ANNUELS&univers=CONGES"
-                  : "/absences/nouvelle"
-            }
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-[#F0822A] to-[#D96F1D] hover:from-[#D96F1D] hover:to-[#B95914] text-white font-black text-xs py-2 px-4 transition-all shadow-sm hover:shadow-md active:scale-[0.99]"
-          >
-            <span>{univers === "MISSIONS" ? "+ Nouvel ordre de mission" : "+ Nouvelle demande de congé"}</span>
+          <Link href={lienNouvelle} className="bg-[#F0822A] hover:bg-[#D96F1D] text-white font-black text-xs py-2 px-4">
+            {univers === "MISSIONS" ? "+ Nouvel ordre de mission" : "+ Nouvelle demande"}
           </Link>
         </div>
       </div>
 
-      {/* ── 4 CARTES RAPIDES DU HAUT (CLIQUABLES POUR FILTRER IMMÉDIATEMENT) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <button
-          type="button"
-          onClick={() => { setFilterStatut("TOUS"); setCurrentPage(1); }}
-          className={`p-3 text-left border cursor-pointer transition-all ${
-            filterStatut === "TOUS"
-              ? "bg-gradient-to-b from-[#FFF7ED] to-white border-2 border-[#F0822A] shadow-2xs"
-              : "bg-white text-slate-800 border-slate-200 hover:border-orange-300"
-          }`}
-        >
-          <span className={`text-[10px] uppercase font-bold block ${filterStatut === "TOUS" ? "text-[#C25E00]" : "text-slate-500"}`}>
-            Toutes les demandes
-          </span>
-          <span className={`text-xl font-black font-mono mt-1 block ${filterStatut === "TOUS" ? "text-[#F0822A]" : "text-slate-900"}`}>
-            {scopedDemandes.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setFilterStatut("EN_COURS"); setCurrentPage(1); }}
-          className={`p-3 text-left border cursor-pointer transition-all ${
-            filterStatut === "EN_COURS"
-              ? "bg-[#F0822A] text-white border-[#F0822A] shadow-2xs"
-              : "bg-white text-slate-800 border-slate-200 hover:border-[#F0822A]"
-          }`}
-        >
-          <span className="text-[10px] uppercase font-bold block opacity-90">En cours d&apos;instruction</span>
-          <span className={`text-xl font-black font-mono mt-1 block ${filterStatut === "EN_COURS" ? "text-white" : "text-[#C25E00]"}`}>
-            {scopedDemandes.filter((d) => ["EN_VALIDATION_N1", "EN_VALIDATION_DRH", "EN_VALIDATION_DG"].includes(d.statut)).length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setFilterStatut("APPROUVEE"); setCurrentPage(1); }}
-          className={`p-3 text-left border cursor-pointer transition-colors ${
-            filterStatut === "APPROUVEE"
-              ? "bg-emerald-700 text-white border-emerald-700"
-              : "bg-white text-slate-800 border-slate-200 hover:border-emerald-600"
-          }`}
-        >
-          <span className="text-[10px] uppercase font-bold block opacity-80">          {univers === "MISSIONS" ? "Missions approuvées" : "Permissions accordées"}</span>
-          <span className="text-xl font-bold font-mono mt-1 block text-emerald-700">
-            {scopedDemandes.filter((d) => ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(d.statut)).length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setFilterStatut("RETOUR"); setCurrentPage(1); }}
-          className={`p-3 text-left border cursor-pointer transition-colors ${
-            filterStatut === "RETOUR"
-              ? "bg-red-700 text-white border-red-700"
-              : "bg-white text-slate-800 border-slate-200 hover:border-red-600"
-          }`}
-        >
-          <span className="text-[10px] uppercase font-bold block opacity-80">À corriger</span>
-          <span className="text-xl font-bold font-mono mt-1 block text-red-600">
-            {scopedDemandes.filter((d) => d.statut === "RETOURNEE_EMPLOYE").length}
-          </span>
-        </button>
-      </div>
-
-      {/* ── BARRE D'OUTILS COMPLÈTE : RECHERCHE, SÉLECTEURS ET TRI ── */}
-      <div className="bg-white border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Département de rattachement */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1">
-            <label htmlFor="department-scope" className="text-slate-500 font-medium">Département :</label>
-            <select
-              id="department-scope"
-              value={department}
-              disabled
-              aria-label="Département de consultation"
-              className="max-w-[220px] truncate bg-transparent font-bold text-slate-800 focus:outline-none disabled:cursor-not-allowed disabled:opacity-100"
-            >
-              <option value={department}>{department || "Département non renseigné"}</option>
-            </select>
-          </div>
-
-          {/* Recherche par personne, référence ou mot-clé */}
-          <div className="relative min-w-[200px]">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-              aria-label="Rechercher une personne"
-              placeholder="Rechercher une personne..."
-              className="w-full h-8 px-2.5 bg-slate-50 border border-slate-300 font-medium text-slate-900 focus:border-[#D96F1D] focus:outline-none"
-            />
-          </div>
-
-          {/* Filtre par période de la demande */}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="period-start">Début de période</label>
-            <input
-              id="period-start"
-              type="date"
-              value={periodStart}
-              onChange={(e) => { setPeriodStart(e.target.value); setCurrentPage(1); }}
-              aria-label="Date de début de période"
-              className="h-8 border border-slate-300 bg-slate-50 px-2 text-slate-800"
-            />
-            <span className="text-slate-500">au</span>
-            <label className="sr-only" htmlFor="period-end">Fin de période</label>
-            <input
-              id="period-end"
-              type="date"
-              min={periodStart || undefined}
-              value={periodEnd}
-              onChange={(e) => { setPeriodEnd(e.target.value); setCurrentPage(1); }}
-              aria-label="Date de fin de période"
-              className="h-8 border border-slate-300 bg-slate-50 px-2 text-slate-800"
-            />
-          </div>
-
-          {/* Select Statut étendu */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1">
-            <span className="text-slate-500 font-medium">Statut :</span>
-            <select
-              value={filterStatut}
-              onChange={(e) => { setFilterStatut(e.target.value); setCurrentPage(1); }}
-              className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
-            >
-              <option value="TOUS">Tous les statuts</option>
-              <option value="EN_COURS">En cours de validation</option>
-              <option value="APPROUVEE">Approuvée & Éditée</option>
-              <option value="RETOUR">À corriger (retour employé)</option>
-              <option value="REFUSEE">Refusée définitivement</option>
-              <option value="ANNULEE">Annulée</option>
-            </select>
-          </div>
-
-          {/* Select Type de Demande */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1">
-            <span className="text-slate-500 font-medium">Nature :</span>
-            <select
-              value={filterType}
-              onChange={(e) => { setFilterType(e.target.value); setCurrentPage(1); }}
-              className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
-            >
-              <option value="TOUS">Toutes les natures</option>
-              {univers !== "MISSIONS" && (
-                <>
-                  <optgroup label="Congés">
-                    <option value="CONGES_ANNUELS">Congé annuel payé</option>
-                    <option value="CONGES_MALADIE">Congé maladie</option>
-                    <option value="CONGES_MATERNITE">Congé de maternité</option>
-                    <option value="CONGES_PATERNITE">Congé de paternité</option>
-                    <option value="CONGES_SANS_SOLDE">Congé sans solde</option>
-                    <option value="CONGES_FORMATION">Congé de formation</option>
-                  </optgroup>
-                  <optgroup label="Permissions">
-                    <option value="PERMISSION_MARIAGE">Permission mariage</option>
-                    <option value="PERMISSION_NAISSANCE">Permission naissance</option>
-                    <option value="PERMISSION_DECES">Permission décès</option>
-                    <option value="PERMISSION_FAMILIALE">Permission familiale / urgence</option>
-                    <option value="PERMISSION_MEDICALE">Rendez-vous médical</option>
-                    <option value="PERMISSION_ADMINISTRATIVE">Démarches administratives</option>
-                    <option value="PERMISSION_SCOLAIRE">Obligations scolaires</option>
-                    <option value="PERMISSION_EXAMEN">Examen ou concours</option>
-                    <option value="PERMISSION_SORTIE">Permission de sortie (heures)</option>
-                  </optgroup>
-                </>
-              )}
-              {univers !== "CONGES" && (
-                <optgroup label="Missions">
-                  <option value="MISSION_DEPLACEMENT">Ordre de mission & déplacement</option>
-                  <option value="INTERVENTION_TERRAIN">Intervention terrain</option>
-                </optgroup>
-              )}
-            </select>
-          </div>
-        </div>
-
-        {/* Tri et Reset */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 font-medium">Trier par :</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-slate-50 border border-slate-300 font-semibold text-slate-800 px-2 py-1 focus:outline-none cursor-pointer"
-            >
-              <option value="DATE_DESC">Date (plus récente)</option>
-              <option value="DATE_ASC">Date (plus ancienne)</option>
-              <option value="DUREE">Durée (jours)</option>
-            </select>
-          </div>
-
-          {(filterStatut !== "TOUS" ||
-            filterType !== "TOUS" ||
-            searchQuery !== "" ||
-            periodStart !== "" ||
-            periodEnd !== "") && (
+      {/* ── Mes demandes / Mon équipe ── */}
+      {(equipe.length > 0 || portee === "equipe") && (
+        <div className="inline-flex self-start border border-slate-300 bg-white text-xs font-bold" role="tablist">
+          {([
+            ["moi", "Mes demandes", miennes.length],
+            ["equipe", "Mon équipe", equipe.length],
+          ] as const).map(([id, libelle, n]) => (
             <button
+              key={id}
               type="button"
-              onClick={() => {
-                setFilterStatut("TOUS");
-                setFilterType("TOUS");
-                setSearchQuery("");
-                setPeriodStart("");
-                setPeriodEnd("");
-                setCurrentPage(1);
-              }}
-              className="text-xs font-bold text-[#D96F1D] hover:underline cursor-pointer"
+              role="tab"
+              aria-selected={portee === id}
+              onClick={() => { setPortee(id); setLimite(PAR_PAGE); }}
+              className={`px-4 py-2 ${portee === id ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-50"}`}
             >
-              Réinitialiser
+              {libelle} <span className="ml-1 font-mono opacity-70">{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ── Rappel d'action : demandes à corriger ── */}
+      {!historique && portee === "moi" && compte.corriger > 0 && onglet !== "corriger" && (
+        <button
+          type="button"
+          onClick={() => setOnglet("corriger")}
+          className="flex items-center justify-between gap-3 border border-red-200 bg-red-50 px-4 py-3 text-left text-xs"
+        >
+          <span className="text-red-900">
+            <strong>{compte.corriger} demande{compte.corriger > 1 ? "s" : ""}</strong>{" "}
+            {compte.corriger > 1 ? "attendent" : "attend"} une correction de votre part.
+          </span>
+          <span className="font-bold text-red-800 whitespace-nowrap">Les voir</span>
+        </button>
+      )}
+
+      <div className="bg-white border border-slate-200">
+        {/* ── Onglets d'état (vue active) ── */}
+        {!historique && (
+          <div className="flex overflow-x-auto overflow-y-hidden [scrollbar-width:none] shadow-[inset_0_-1px_0_#e2e8f0]">
+            {ONGLETS.map((o) => {
+              const actif = onglet === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => { setOnglet(o.id); setLimite(PAR_PAGE); }}
+                  className={`shrink-0 px-4 py-3 text-xs font-bold ${actif ? "text-slate-900 shadow-[inset_0_-2px_0_#F0822A]" : "text-slate-500 hover:text-slate-800"}`}
+                >
+                  {o.libelle}
+                  <span className={`ml-1.5 px-1.5 py-0.5 font-mono text-[10px] ${o.id === "corriger" && compte[o.id] > 0 ? "bg-red-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                    {compte[o.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── Barre de filtres ── */}
+        <div className="p-3 flex flex-wrap items-center gap-2 text-xs border-b border-slate-100">
+          <input
+            type="search"
+            value={recherche}
+            onChange={(e) => { setRecherche(e.target.value); setLimite(PAR_PAGE); }}
+            aria-label="Rechercher"
+            placeholder={univers === "MISSIONS" ? "Rechercher : destination, objet, référence…" : "Rechercher : motif, référence…"}
+            className="h-9 min-w-[220px] flex-1 max-w-sm px-3 bg-slate-50 border border-slate-300 text-slate-900 focus:border-[#F0822A] focus:outline-none"
+          />
+          {typesDisponibles.length > 1 && (
+            <select
+              value={filtreType}
+              onChange={(e) => { setFiltreType(e.target.value); setLimite(PAR_PAGE); }}
+              aria-label="Type de demande"
+              className="h-9 px-2 bg-white border border-slate-300 font-semibold text-slate-800"
+            >
+              <option value="TOUS">Tous les types</option>
+              {typesDisponibles.map(([code, libelle]) => (
+                <option key={code} value={code}>{libelle}</option>
+              ))}
+            </select>
+          )}
+          {historique && (
+            <>
+              <select value={issue} onChange={(e) => setIssue(e.target.value)} aria-label="Issue" className="h-9 px-2 bg-white border border-slate-300 font-semibold text-slate-800">
+                <option value="TOUTES">Toutes les issues</option>
+                <option value="TERMINEE">Terminées</option>
+                <option value="REFUSEE">Refusées</option>
+                <option value="ANNULEE">Annulées</option>
+              </select>
+              {annees.length > 1 && (
+                <select value={annee} onChange={(e) => setAnnee(e.target.value)} aria-label="Année" className="h-9 px-2 bg-white border border-slate-300 font-semibold text-slate-800">
+                  <option value="TOUTES">Toutes les années</option>
+                  {annees.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+              )}
+            </>
+          )}
+          {filtresActifs && (
+            <button type="button" onClick={reinitialiser} className="font-bold text-[#C25E00] hover:underline">
+              Effacer les filtres
             </button>
           )}
+          <span className="ml-auto text-slate-500">
+            {filtrees.length} demande{filtrees.length > 1 ? "s" : ""}
+          </span>
         </div>
-      </div>
 
-      {/* ── TABLEAU CORPORATE DES DEMANDES ── */}
-      <div className="bg-white border border-slate-200 overflow-hidden">
+        {/* ── Liste ── */}
         {isLoading ? (
-          <div className="p-8 space-y-4 animate-pulse">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="h-4 w-48 bg-slate-200 rounded-sm" />
-              <div className="h-4 w-24 bg-slate-100 rounded-sm" />
-            </div>
-            {[1, 2, 3, 4, 5].map((idx) => (
-              <div key={idx} className="flex items-center justify-between py-3 border-b border-slate-100">
-                <div className="h-3 w-32 bg-slate-200 rounded-sm font-mono" />
-                <div className="h-3 w-40 bg-slate-100 rounded-sm" />
-                <div className="h-3 w-28 bg-slate-100 rounded-sm" />
-                <div className="h-5 w-20 bg-slate-200 rounded-full" />
-                <div className="h-6 w-16 bg-slate-100 rounded-sm" />
+          <div className="divide-y divide-slate-100" aria-busy>
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="p-4 flex items-center gap-4 animate-pulse">
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-64 bg-slate-200" />
+                  <div className="h-3 w-40 bg-slate-100" />
+                </div>
+                <div className="h-6 w-36 bg-slate-100" />
               </div>
             ))}
           </div>
-        ) : paginatedDemandes.length === 0 ? (
-          <div className="p-12 text-center text-xs text-slate-500">
-            <p className="font-bold text-slate-800 text-sm">Aucune demande trouvée</p>
-            <p className="text-slate-500 mt-1">
-              {department
-                ? "Modifiez votre recherche ou vos filtres pour afficher les demandes du département."
-                : "Le département de votre profil n'est pas renseigné; contactez les RH pour le faire compléter."}
+        ) : filtrees.length === 0 ? (
+          <div className="p-12 text-center text-xs">
+            <p className="font-bold text-slate-800 text-sm">
+              {filtresActifs || onglet !== "toutes"
+                ? "Aucune demande ne correspond."
+                : historique
+                  ? "Aucune demande terminée pour le moment."
+                  : portee === "equipe"
+                    ? "Aucune demande en cours dans votre équipe."
+                    : "Vous n'avez aucune demande en cours."}
             </p>
+            <div className="mt-3 flex justify-center gap-3">
+              {(filtresActifs || onglet !== "toutes") ? (
+                <button type="button" onClick={() => { reinitialiser(); setOnglet("toutes"); }} className="font-bold text-[#C25E00] hover:underline">
+                  Afficher toutes les demandes
+                </button>
+              ) : !historique && portee === "moi" ? (
+                <Link href={lienNouvelle} className="font-bold text-[#C25E00] hover:underline">
+                  {univers === "MISSIONS" ? "Créer un ordre de mission" : "Faire une demande"}
+                </Link>
+              ) : null}
+            </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[150px]">Référence</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[180px]">Collaborateur</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Nature</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Période d&apos;absence</th>
-                  <th className="py-3 px-4 whitespace-nowrap text-center">Durée</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[180px]">Étape du circuit</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[140px]">Statut</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap min-w-[180px]">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedDemandes.map((dem) => {
-                  const isOwnRequest =
-                    dem.demandeur.id === currentPersona.id ||
-                    (Boolean(dem.demandeur.email) &&
-                      dem.demandeur.email.toLocaleLowerCase() === currentPersona.email.toLocaleLowerCase());
-                  const isCircuitCourt =
-                    dem.nombreJoursOuvres <= 2 &&
-                    (dem.typeDemande === "PERMISSION_EXCEPTIONNELLE" || dem.typeDemande === "RECUPERATION");
-                  const motifRefus = dem.historique.find((h) => h.decision === "REFUSE_RETOUR")?.motif;
-
-                  return (
-                    <tr
-                      key={dem.id}
-                      className="hover:bg-slate-50/80 transition-colors"
-                    >
-                      {/* Référence sans retour à la ligne */}
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                        {dem.numeroOrdreMission || dem.codeReference}
-                      </td>
-
-                      {/* Collaborateur du département */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="block font-semibold text-slate-900">
-                          {dem.demandeur.prenom} {dem.demandeur.nom}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {dem.demandeur.departement}
-                        </span>
-                      </td>
-
-                      {/* Nature */}
-                      <td className="py-3.5 px-4 font-medium text-slate-800 whitespace-nowrap">
-                        {dem.libelleType}
-                      </td>
-
-                      {/* Dates */}
-                      <td className="py-3.5 px-4 font-mono text-slate-700 whitespace-nowrap">
-                        Du {formatDateFr(dem.dateDebut)} au {formatDateFr(dem.dateFin)}
-                      </td>
-
-                      {/* Durée */}
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 text-center whitespace-nowrap">
-                        {dem.nombreJoursOuvres} j
-                      </td>
-
-                      {/* Étape du circuit (sans jargon et tenant compte de circuit court) */}
-                      <td className="py-3.5 px-4 text-slate-700 font-medium whitespace-nowrap">
-                        {dem.statut === "RETOURNEE_EMPLOYE" ? (
-                          <span className="text-red-700 font-bold">
-                            Retournée à l&apos;employé
+          <div>
+            {groupes.map((g) => (
+              <div key={g.cle || "liste"}>
+                {g.libelle && (
+                  <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 text-[11px] font-bold text-slate-600 first-letter:uppercase">
+                    {g.libelle}
+                  </div>
+                )}
+                <ul className="divide-y divide-slate-100">
+                  {g.items.map((d) => {
+                    const s = situation(d, aujourdhui);
+                    const aMoi = estAMoi(d);
+                    const motifRetour = d.historique.find((h) => h.decision === "REFUSE_RETOUR")?.motif;
+                    const approuvee = APPROUVEES.includes(d.statut);
+                    return (
+                      <li key={d.id} className="px-4 py-3.5 flex flex-col md:flex-row md:items-center gap-3 hover:bg-slate-50/70">
+                        <button type="button" onClick={() => setSelectedDemande(d)} className="min-w-0 flex-1 text-left">
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="truncate text-[13px] font-bold text-slate-900">
+                              {univers === "MISSIONS" && d.destination ? `${d.destination} — ` : ""}
+                              {objetDe(d)}
+                            </span>
                           </span>
-                        ) : isCircuitCourt ? (
-                          <>
-                            {dem.etapeCourante === "SUPERIEUR_N1" && "1/3 : Avis Supérieur"}
-                            {dem.etapeCourante === "DRH" && "2/3 : Validation finale DRH"}
-                            {dem.etapeCourante === "AGENT_DRH" && "3/3 : Édition de la permission"}
-                            {dem.etapeCourante === "CLOTURE" && "Terminé"}
-                          </>
-                        ) : (
-                          <>
-                            {dem.etapeCourante === "SUPERIEUR_N1" && "1/4 : Avis Supérieur"}
-                            {dem.etapeCourante === "DRH" && "2/4 : Contrôle DRH"}
-                            {dem.etapeCourante === "DIRECTION_DG" && "3/4 : Direction Générale"}
-                            {dem.etapeCourante === "AGENT_DRH" && "4/4 : Édition de la permission"}
-                            {dem.etapeCourante === "CLOTURE" && "Terminé"}
-                          </>
-                        )}
-                      </td>
-
-                      {/* Statut avec infobulle directe si motif de rejet */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex flex-col gap-1">
-                          {getStatusBadge(dem.statut)}
-                          {dem.statut === "RETOURNEE_EMPLOYE" && motifRefus && (
-                            <span
-                              className="text-[10px] text-red-800 bg-red-100/70 border border-red-200 px-1.5 py-0.5 truncate max-w-[200px]"
-                              title={`Motif : ${motifRefus}`}
-                            >
-                              Motif : &ldquo;{motifRefus}&rdquo;
+                          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+                            <span className="font-semibold text-slate-700">{d.libelleType}</span>
+                            <span>
+                              {jourIso(d.dateDebut) === jourIso(d.dateFin)
+                                ? dateFr(d.dateDebut)
+                                : `${dateFr(d.dateDebut)} → ${dateFr(d.dateFin)}`}
+                              {d.nombreJoursOuvres ? ` (${d.nombreJoursOuvres} j)` : ""}
+                            </span>
+                            {portee === "equipe" && (
+                              <span className="text-slate-700">{d.ordreDonneANom || `${d.demandeur.prenom} ${d.demandeur.nom}`}</span>
+                            )}
+                            <span className="font-mono">{d.numeroTitre || d.numeroOrdreMission || d.codeReference}</span>
+                          </span>
+                          {d.statut === "RETOURNEE_EMPLOYE" && motifRetour && (
+                            <span className="mt-1.5 block text-[11px] text-red-800">
+                              Motif du retour : « {motifRetour} »
                             </span>
                           )}
-                        </div>
-                      </td>
+                        </button>
 
-                      {/* Actions contextuelles : Corriger, Télécharger, Annuler, Voir */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {isOwnRequest && dem.statut === "RETOURNEE_EMPLOYE" && (
-                            <Link
-                              href={
-                                univers === "MISSIONS"
-                                  ? `/absences/missions/nouvelle?edit=${dem.id}&univers=MISSIONS`
-                                  : `/absences/nouvelle?edit=${dem.id}&univers=CONGES`
-                              }
-                              className="px-2 py-1 text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 transition-colors"
-                              title="Corriger et renvoyer la demande"
-                            >
+                        <div className="flex items-center gap-3 md:w-[250px] md:justify-end">
+                          <div className="flex flex-col items-start md:items-end gap-1">
+                            <span className={`px-2 py-0.5 border text-[11px] font-semibold whitespace-nowrap ${TONS[s.ton]}`}>{s.texte}</span>
+                            {EN_VALIDATION.includes(d.statut) && <Progression etape={s.etape} ton={s.ton} />}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 md:w-[210px] md:justify-end">
+                          {aMoi && d.statut === "RETOURNEE_EMPLOYE" && (
+                            <Link href={lienCorriger(d)} className="px-3 py-1.5 text-[11px] font-bold text-white bg-red-600 hover:bg-red-700">
                               Corriger
                             </Link>
                           )}
-
-                          {isOwnRequest &&
-                            ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(dem.statut) &&
-                            estDocumentMission(dem) && (
+                          {approuvee && estDocumentMission(d) && (
                             <button
                               type="button"
-                              onClick={() => setDocumentOuvert(dem)}
-                              className="px-2 py-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition-colors"
-                              title={dem.typeDemande === "INTERVENTION_TERRAIN" ? "Commande d'intervention" : "Ordre de mission"}
+                              onClick={() => setDocumentOuvert(d)}
+                              className="px-3 py-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300"
                             >
-                              {dem.typeDemande === "INTERVENTION_TERRAIN" ? "Commande" : "Ordre de mission"}
+                              {d.typeDemande === "INTERVENTION_TERRAIN" ? "Commande" : "Ordre de mission"}
                             </button>
                           )}
-
-                          {isOwnRequest &&
-                            ["APPROUVEE", "PERMISSION_EDITEE", "ARCHIVEE"].includes(dem.statut) &&
-                            !estDocumentMission(dem) && (
+                          {aMoi && approuvee && !estDocumentMission(d) && (
                             <Link
-                              href={
-                                univers === "MISSIONS"
-                                  ? "/absences/missions/registre"
-                                  : "/absences/registre?univers=CONGES"
-                              }
-                              className="px-2 py-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition-colors"
-                              title="Télécharger l'autorisation officielle scellée"
+                              href={univers === "MISSIONS" ? "/absences/missions/registre" : "/absences/registre?univers=CONGES"}
+                              className="px-3 py-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300"
                             >
-                              PDF
+                              Document
                             </Link>
                           )}
-
-                          {isOwnRequest &&
-                            ["EN_VALIDATION_N1", "EN_VALIDATION_DRH"].includes(dem.statut) && (
+                          {aMoi && ["EN_VALIDATION_N1", "EN_VALIDATION_DRH"].includes(d.statut) && (
                             <button
                               type="button"
-                              onClick={() => setDemandeToCancel(dem)}
-                              className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-red-700 hover:bg-red-50 border border-slate-200 transition-colors cursor-pointer"
-                              title="Annuler la demande avant validation"
+                              onClick={() => setDemandeToCancel(d)}
+                              className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:text-red-700 hover:bg-red-50 border border-slate-200"
                             >
                               Annuler
                             </button>
                           )}
-
                           <button
                             type="button"
-                            onClick={() => setSelectedDemande(dem)}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 cursor-pointer"
+                            onClick={() => setSelectedDemande(d)}
+                            className="px-3 py-1.5 text-[11px] font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300"
                           >
-                            Consulter &rarr;
+                            Détail
                           </button>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            {filtrees.length > visibles.length && (
+              <div className="p-3 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => setLimite((l) => l + PAR_PAGE)}
+                  className="px-4 py-2 text-xs font-bold text-slate-800 border border-slate-300 hover:bg-slate-50"
+                >
+                  Afficher plus ({filtrees.length - visibles.length} restantes)
+                </button>
+              </div>
+            )}
           </div>
         )}
-
-        {/* ── BARRE DE PAGINATION CORPORATE ── */}
-        <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span>
-            Affichage de <strong>{paginatedDemandes.length}</strong> sur <strong>{filteredDemandes.length}</strong> demande(s)
-          </span>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 border border-slate-300 bg-white disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 font-semibold cursor-pointer"
-            >
-              &larr; Précédent
-            </button>
-            <span className="px-2 font-mono font-bold text-slate-800">
-              {currentPage} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 border border-slate-300 bg-white disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 font-semibold cursor-pointer"
-            >
-              Suivant &rarr;
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* ── MODAL D'ANNULATION EXPLICITE (EF-05) ── */}
