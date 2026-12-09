@@ -64,26 +64,38 @@ export function Chargement() {
 
 // ── Parcours du dossier, de gauche à droite (même présentation que les congés) ──
 
-const LIBELLE_ETAPE: Record<string, string> = { SUPERIEUR: "Responsable", TRESORIER: "Trésorerie", DFC: "DFC", DG: "Direction" };
+// Libellés repris mot pour mot du schéma métier de la DFC (Figure 1 · Avance de caisse)
+const LIBELLE_ETAPE: Record<string, string> = { SUPERIEUR: "Supérieur hiérarchique", TRESORIER: "Trésorerie", DFC: "DFC", DG: "DG" };
+const ACTEUR_AVAL: Record<string, string> = { CAISSIER: "Caissier", COMPTABLE: "Comptable" };
 
+/**
+ * Frise du dossier, calquée sur le schéma de la DFC :
+ * phase 1 = demande puis une validation par niveau ; phase 2 = 6. édition et archivage de la pièce (GED),
+ * 7. sortie de caisse et bon (hors GED), 8. scan du bon et archivage, 9. comptabilisation.
+ */
 export function Parcours({ d }: { d: Pick<DemandeCaisse, "statut" | "circuit" | "etape" | "superieurId" | "type"> }) {
   const roles = (d.circuit?.etapes ?? [{ ordre: 1, role: "SUPERIEUR" }, { ordre: 2, role: "TRESORIER" }, { ordre: 3, role: "DFC" }, { ordre: 4, role: "DG" }])
     .slice()
     .sort((a, b) => a.ordre - b.ordre)
     .filter((e) => e.role !== "SUPERIEUR" || d.superieurId)
     .map((e) => e.role);
+  const aval = ACTEUR_AVAL[d.circuit?.roleAval ?? (d.type === "AVANCE" ? "CAISSIER" : "COMPTABLE")];
   const steps = [
-    { label: "Demande", sous: "Vous" },
-    ...roles.map((r) => ({ label: LIBELLE_ETAPE[r] ?? r, sous: "Validation" })),
-    { label: "Caisse", sous: "Remise de l'argent" },
-    { label: "Clôture", sous: "Bon et comptabilité" },
+    { label: "Demande de sortie de caisse", sous: "Demandeur" },
+    ...roles.map((r) => ({ label: `Validation ${LIBELLE_ETAPE[r] ?? r}`, sous: d.circuit?.regleRefus === "RETOUR_ETAPE_PRECEDENTE" ? "Non → étape précédente" : "Non → demandeur" })),
+    { label: "Édition et archivage pièce de caisse", sous: `${aval} · GED` },
+    { label: "Sortie de caisse et bon de caisse", sous: `${aval} · hors GED` },
+    { label: "Scan du bon de sortie et archivage", sous: aval },
+    { label: "Comptabilisation du mouvement", sous: "Comptable" },
   ];
-  const iCaisse = roles.length + 1;
+  const iPiece = roles.length + 1;
   let courant: number;
   if (d.statut === "BROUILLON" || d.statut === "RETOURNEE") courant = 0;
   else if (d.statut.startsWith("EN_VALIDATION")) courant = Math.max(1, roles.findIndex((r) => r === d.etape?.role) + 1);
-  else if (d.statut === "APPROUVEE" || d.statut === "PIECE_EDITEE") courant = iCaisse;
-  else if (d.statut === "FONDS_DECAISSES" || d.statut === "BON_ARCHIVE") courant = iCaisse + 1;
+  else if (d.statut === "APPROUVEE") courant = iPiece;
+  else if (d.statut === "PIECE_EDITEE") courant = iPiece + 1;
+  else if (d.statut === "FONDS_DECAISSES") courant = iPiece + 2;
+  else if (d.statut === "BON_ARCHIVE") courant = iPiece + 3;
   else if (d.statut === "COMPTABILISEE") courant = steps.length;
   else courant = -1; // annulée
   const retour = d.statut === "RETOURNEE";
@@ -95,7 +107,7 @@ export function Parcours({ d }: { d: Pick<DemandeCaisse, "statut" | "circuit" | 
         const actif = i === courant;
         return (
           <React.Fragment key={`${s.label}-${i}`}>
-            <div className="flex flex-col items-center text-center w-20 shrink-0">
+            <div className="flex flex-col items-center text-center w-24 shrink-0">
               <div
                 className={`w-7 h-7 flex items-center justify-center text-[11px] font-bold ${
                   actif && retour ? "bg-red-600 text-white" : fait ? "bg-slate-900 text-white" : actif ? "bg-[#F0822A] text-white" : "bg-white border border-slate-300 text-slate-400"
@@ -103,10 +115,13 @@ export function Parcours({ d }: { d: Pick<DemandeCaisse, "statut" | "circuit" | 
               >
                 {fait ? "✓" : actif && retour ? "!" : i + 1}
               </div>
-              <span className={`mt-1.5 text-[11px] font-semibold ${actif || fait ? "text-slate-900" : "text-slate-400"}`}>{s.label}</span>
+              <span className={`mt-1.5 text-[11px] leading-tight font-semibold ${actif || fait ? "text-slate-900" : "text-slate-400"}`}>{s.label}</span>
               <span className="text-[10px] text-slate-500 leading-tight">{actif && retour ? "À corriger" : s.sous}</span>
             </div>
-            {i < steps.length - 1 && <div className={`flex-1 min-w-4 h-px mt-3.5 ${fait ? "bg-slate-900" : "bg-slate-200"}`} />}
+            {i < steps.length - 1 && (
+              <div className={`flex-1 min-w-4 mt-3.5 ${i === iPiece - 1 ? "border-t-2 border-dashed" : "h-px"} ${i === iPiece - 1 ? (fait ? "border-slate-900" : "border-slate-300") : fait ? "bg-slate-900" : "bg-slate-200"}`}
+                title={i === iPiece - 1 ? "Demande approuvée" : undefined} />
+            )}
           </React.Fragment>
         );
       })}
