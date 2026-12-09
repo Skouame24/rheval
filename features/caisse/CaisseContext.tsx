@@ -16,6 +16,8 @@ interface ValeurCaisse {
   aTraiter: number;
   chargement: boolean;
   aRole: (...roles: string[]) => boolean;
+  /** A des dossiers à traiter (responsable d'équipe, Trésorerie, DFC, DG, caisse, comptabilité) : voit « À faire » */
+  traiteDesDossiers: boolean;
   rafraichir: () => Promise<void>;
 }
 
@@ -57,7 +59,9 @@ export function CaisseProvider({ children }: { children: React.ReactNode }) {
 
   const aRole = useCallback((...roles: string[]) => !!profil && roles.some((r) => profil.roles.includes(r)), [profil]);
 
-  return <Ctx.Provider value={{ profil, erreur, aTraiter, chargement, aRole, rafraichir }}>{children}</Ctx.Provider>;
+  const traiteDesDossiers = aTraiter > 0 || !!profil?.estResponsable || aRole("TRESORIER", "DFC", "DG", "CAISSIER", "COMPTABLE");
+
+  return <Ctx.Provider value={{ profil, erreur, aTraiter, chargement, aRole, traiteDesDossiers, rafraichir }}>{children}</Ctx.Provider>;
 }
 
 export function useCaisse(): ValeurCaisse {

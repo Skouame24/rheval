@@ -58,12 +58,12 @@ function DecisionRapide({ d, apres }: { d: DemandeCaisse; apres: () => void }) {
 }
 
 export default function AFaireCaisse() {
-  const { profil, aRole } = useCaisse();
+  const { profil, aRole, traiteDesDossiers } = useCaisse();
   const [liste, setListe] = useState<DemandeCaisse[] | null>(null);
 
   // Ce qui arrivera ici, selon les rôles de la personne
   const points = [
-    "Si vous êtes responsable d’une équipe : les demandes de vos collaborateurs, à valider ou refuser.",
+    ...(profil?.estResponsable ? ["Votre équipe : les demandes de vos collaborateurs, à valider ou refuser."] : []),
     ...(aRole("TRESORIER") ? ["Trésorerie : les demandes validées par les responsables, à contrôler."] : []),
     ...(aRole("DFC") ? ["DFC : les demandes validées par la Trésorerie."] : []),
     ...(aRole("DG") ? ["Direction Générale : les demandes validées par la DFC, pour accord final."] : []),
@@ -79,7 +79,14 @@ export default function AFaireCaisse() {
   return (
     <div>
       <TitrePage titre="À faire" sousTitre="Les dossiers qui attendent une action de votre part. Chaque carte dit quoi faire, avec un seul bouton." />
-      {!liste ? <Chargement /> : liste.length === 0 ? (
+      {!liste ? <Chargement /> : liste.length === 0 && !traiteDesDossiers ? (
+        <EtatVide
+          icone={<IconeAFaire taille={26} />}
+          titre="Vous n’avez rien à traiter ici"
+          texte="Cette page sert aux personnes qui valident ou paient les demandes : responsables d’équipe, Trésorerie, DFC, Direction, caisse et comptabilité. Pour suivre vos propres demandes, ouvrez « Mes demandes »."
+          action={<Link href="/caisse/demandes" className="text-sm font-bold text-[#C25E00] hover:underline">Voir mes demandes</Link>}
+        />
+      ) : liste.length === 0 ? (
         <EtatVide
           icone={<IconeAFaire taille={26} />}
           titre="Rien à traiter pour le moment"

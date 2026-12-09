@@ -37,7 +37,7 @@ export function OngletCaisses() {
     if (choisie) caisseApi.mouvements(choisie).then(setMouvements).catch((e) => toast.depuisErreur(e, "Les mouvements n'ont pas pu être chargés."));
   }, [choisie]);
 
-  if (!caisses) return <Chargement />;
+  if (!caisses) return <Chargement nombre={2} />;
   const caisse = caisses.find((c) => c.id === choisie);
 
   const approvisionner = async () => {

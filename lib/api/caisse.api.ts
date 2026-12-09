@@ -83,6 +83,8 @@ export interface ProfilCaisse {
   nom: string | null;
   roles: string[];
   superieur: { id: string; nom: string | null } | null;
+  /** A une équipe : valide les demandes de ses collaborateurs */
+  estResponsable?: boolean;
   voitTout: boolean;
 }
 

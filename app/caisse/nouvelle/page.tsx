@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { caisseApi, type TypeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse, useCaisse } from "@/features/caisse/CaisseContext";
 import { JUSTIFICATIF_OBLIGATOIRE, montantEnLettres } from "@/features/caisse/utils";
 import { IconeBillets, IconeFacture, IconeRemboursement } from "@/features/caisse/components/Icones";
+import { Rouet } from "@/features/caisse/components/Elements";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Nouvelle demande de caisse.
@@ -87,6 +88,14 @@ function NouvelleDemandeCaisse() {
   const [fichiers, setFichiers] = useState<File[]>([]);
   const [survol, setSurvol] = useState(false);
   const [envoi, setEnvoi] = useState<null | "brouillon" | "envoi">(null);
+  const [progression, setProgression] = useState("");
+  // Une question est « terminée » quand sa réponse est valable ET que l'on a quitté le champ
+  // (ou appuyé sur Entrée) : la progression ne s'anime pas au premier chiffre tapé.
+  const [quittes, setQuittes] = useState<Record<"montant" | "motif" | "beneficiaire", boolean>>({ montant: false, motif: false, beneficiaire: false });
+  const quitter = (c: keyof typeof quittes) => setQuittes((q) => (q[c] ? q : { ...q, [c]: true }));
+  const refMotif = useRef<HTMLTextAreaElement>(null);
+  const refBeneficiaire = useRef<HTMLInputElement>(null);
+  const refQuestion4 = useRef<HTMLLIElement>(null);
 
   const choisirType = (t: TypeCaisse) => {
     setType(t);
@@ -111,6 +120,28 @@ function NouvelleDemandeCaisse() {
   ].filter(Boolean) as string[];
   const pret = manque.length === 0;
 
+  // Progression : chaque question ne se coche que si les précédentes le sont déjà
+  const reponses = [
+    montantOk && quittes.montant,
+    motifOk && quittes.motif,
+    beneficiaireOk && (remboursement || !pourAutrui || quittes.beneficiaire),
+    fichiers.length > 0 || (!justificatifObligatoire && [montantOk, motifOk, beneficiaireOk].every(Boolean) && quittes.motif),
+  ];
+  const faites = reponses.map((_, i) => reponses.slice(0, i + 1).every(Boolean));
+  const active = faites.findIndex((f) => !f); // -1 : tout est rempli
+  const etat = (i: number): EtatQuestion => (faites[i] ? "fait" : i === active ? "actif" : "avenir");
+
+  // Amène doucement la question suivante à l'écran et y place le curseur
+  const allerA = (lire: () => HTMLElement | null) => {
+    const doux = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => {
+      const cible = lire();
+      if (!cible) return;
+      cible.focus({ preventScroll: true });
+      cible.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "center" });
+    }, doux ? 450 : 0);
+  };
+
   const ajouterFichiers = (liste: FileList | File[] | null) => {
     if (!liste) return;
     const ok: File[] = [];
@@ -126,6 +157,7 @@ function NouvelleDemandeCaisse() {
     if (!montantOk || !motifOk || !beneficiaireOk) return toast.attention(`Il manque ${manque.join(", ")}.`);
     if (soumettre && !pret) return toast.attention(`Il manque ${manque.join(", ")}.`);
     setEnvoi(soumettre ? "envoi" : "brouillon");
+    setProgression("Création de la demande…");
     let id: string | null = null;
     try {
       const d = await caisseApi.creer({
@@ -135,8 +167,12 @@ function NouvelleDemandeCaisse() {
         beneficiaire: !remboursement && pourAutrui ? beneficiaire.trim() : undefined,
       });
       id = d.id;
-      for (const f of fichiers) await caisseApi.joindre(d.id, f);
+      for (const [i, f] of fichiers.entries()) {
+        setProgression(fichiers.length > 1 ? `Envoi des fichiers (${i + 1}/${fichiers.length})…` : "Envoi du fichier…");
+        await caisseApi.joindre(d.id, f);
+      }
       if (soumettre) {
+        setProgression("Transmission pour validation…");
         await caisseApi.soumettre(d.id);
         toast.succes(`Demande ${d.reference} envoyée. Vous serez prévenu à chaque validation.`);
       } else {
@@ -149,6 +185,7 @@ function NouvelleDemandeCaisse() {
       if (id) router.push(`/caisse/demandes/${id}`);
     } finally {
       setEnvoi(null);
+      setProgression("");
     }
   };
 
@@ -200,7 +237,7 @@ function NouvelleDemandeCaisse() {
       <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-8 items-start">
         {/* ── Les questions ── */}
         <ol className="relative">
-          <Question numero={1} fait={montantOk} titre={QUESTION_MONTANT[type]}>
+          <Question numero={1} etat={etat(0)} titre={QUESTION_MONTANT[type]}>
             <label className="block">
               <span className="sr-only">Montant en francs CFA</span>
               <span className="flex items-stretch bg-white border-2 border-slate-200 focus-within:border-[#F0822A] transition-colors">
@@ -211,6 +248,10 @@ function NouvelleDemandeCaisse() {
                   placeholder="0"
                   value={grouper(chiffres)}
                   onChange={(e) => setChiffres(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 12))}
+                  onBlur={() => montantOk && quitter("montant")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && montantOk) { e.preventDefault(); quitter("montant"); allerA(() => refMotif.current); }
+                  }}
                 />
                 <span className="px-4 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-l border-slate-200">FCFA</span>
               </span>
@@ -220,32 +261,39 @@ function NouvelleDemandeCaisse() {
             </p>
           </Question>
 
-          <Question numero={2} fait={motifOk} titre={qMotif.titre} aide={qMotif.aide}>
+          <Question numero={2} etat={etat(1)} titre={qMotif.titre} aide={qMotif.aide}>
             <textarea
               className="w-full min-h-28 bg-white border-2 border-slate-200 px-4 py-3 text-[15px] leading-relaxed focus:outline-none focus:border-[#F0822A] transition-colors placeholder:text-slate-400"
               placeholder={qMotif.exemple}
               value={motif}
+              ref={refMotif}
               onChange={(e) => setMotif(e.target.value)}
+              onBlur={() => motifOk && quitter("motif")}
               maxLength={1000}
             />
-            <p className="text-xs text-slate-400 mt-1 text-right tabular-nums">{motif.length} / 1000</p>
+            <p className="text-xs text-slate-400 mt-1 flex justify-between gap-2"><span>{motifOk && !quittes.motif ? "Terminé ? Passez à la question suivante." : ""}</span><span className="tabular-nums">{motif.length} / 1000</span></p>
           </Question>
 
-          <Question numero={3} fait={beneficiaireOk} titre={remboursement ? "Qui est remboursé ?" : "Qui reçoit l’argent ?"}>
+          <Question numero={3} etat={etat(2)} titre={remboursement ? "Qui est remboursé ?" : "Qui reçoit l’argent ?"}>
             {remboursement ? (
               <Personne nom={profil?.nom ?? "Vous"} detail="Vous : le remboursement est versé à la personne qui a payé." />
             ) : (
               <div className="flex flex-col gap-2">
                 <div role="radiogroup" aria-label="Qui reçoit l’argent" className="grid sm:grid-cols-2 gap-2">
-                  <Option actif={!pourAutrui} onClick={() => setPourAutrui(false)} titre="Moi" texte={profil?.nom ?? "Vous"} />
-                  <Option actif={pourAutrui} onClick={() => setPourAutrui(true)} titre="Une autre personne" texte={type === "DEPENSE" ? "Le fournisseur, un prestataire…" : "Un collègue, un chauffeur…"} />
+                  <Option actif={!pourAutrui} onClick={() => { setPourAutrui(false); allerA(() => refQuestion4.current); }} titre="Moi" texte={profil?.nom ?? "Vous"} />
+                  <Option actif={pourAutrui} onClick={() => { setPourAutrui(true); allerA(() => refBeneficiaire.current); }} titre="Une autre personne" texte={type === "DEPENSE" ? "Le fournisseur, un prestataire…" : "Un collègue, un chauffeur…"} />
                 </div>
                 {pourAutrui && (
                   <input
                     className="w-full bg-white border-2 border-slate-200 px-4 py-2.5 text-[15px] focus:outline-none focus:border-[#F0822A] transition-colors"
                     placeholder="Nom de la personne ou de l’entreprise"
                     value={beneficiaire}
+                    ref={refBeneficiaire}
                     onChange={(e) => setBeneficiaire(e.target.value)}
+                    onBlur={() => beneficiaireOk && quitter("beneficiaire")}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && beneficiaireOk) { e.preventDefault(); quitter("beneficiaire"); allerA(() => refQuestion4.current); }
+                    }}
                     maxLength={200}
                   />
                 )}
@@ -256,7 +304,8 @@ function NouvelleDemandeCaisse() {
           <Question
             numero={4}
             dernier
-            fait={fichiers.length > 0}
+            refLigne={refQuestion4}
+            etat={etat(3)}
             optionnel={!justificatifObligatoire}
             titre={justificatifObligatoire ? (remboursement ? "Ajoutez le reçu ou la facture" : "Ajoutez la facture") : "Un document à joindre ?"}
             aide={justificatifObligatoire ? "Obligatoire : la demande ne peut pas partir sans." : "Devis, ordre de mission…"}
@@ -286,69 +335,85 @@ function NouvelleDemandeCaisse() {
           </Question>
         </ol>
 
-        {/* ── La pièce en direct + qui valide + envoi ── */}
-        <aside className="lg:sticky lg:top-4 flex flex-col gap-5">
+        {/* ── La pièce en direct, et juste dessous : envoyer ── */}
+        <aside className="lg:sticky lg:top-4 flex flex-col">
           <ApercuPiece type={type} montant={montant} motif={motif.trim()} demandeur={profil?.nom ?? "Vous"} beneficiaire={nomBeneficiaire || "—"} pieces={fichiers.length} />
 
-          <QuiValide superieur={profil?.superieur?.nom ?? null} type={type} />
-
-          <div className="bg-white border border-slate-200 p-4">
-            {pret ? (
-              <p className="text-sm text-emerald-700 font-semibold flex items-center gap-2">
-                <span className="w-5 h-5 bg-emerald-600 text-white flex items-center justify-center text-[11px]">✓</span>
-                Tout est prêt, vous pouvez envoyer.
-              </p>
-            ) : (
-              <p className="text-sm text-slate-600">
-                Pour envoyer, il manque : <span className="font-semibold text-slate-900">{manque.join(", ")}</span>.
-              </p>
-            )}
-            <div className="hidden lg:flex flex-col gap-2 mt-4">
-              <BoutonsEnvoi pret={pret} envoi={envoi} enregistrer={enregistrer} />
+          <div className="bg-white border border-slate-200 border-t-0 px-5 pt-3 pb-5 -mt-px">
+            <div className="hidden lg:flex flex-col gap-2">
+              <BoutonsEnvoi pret={pret} envoi={envoi} progression={progression} enregistrer={enregistrer} />
             </div>
+            <p className={`text-sm lg:mt-3 ${pret ? "text-emerald-700 font-semibold" : "text-slate-600"}`} aria-live="polite">
+              {pret ? "Tout est prêt, vous pouvez envoyer." : <>Il manque : <span className="font-semibold text-slate-900">{manque.join(", ")}</span>.</>}
+            </p>
+            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+              Validation : {[profil?.superieur?.nom, "Trésorerie", "DFC", "DG"].filter(Boolean).join(" → ")}. Vous êtes prévenu à chaque étape.
+            </p>
           </div>
         </aside>
       </div>
 
       {/* Barre d'envoi fixe sur mobile et tablette */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex gap-2 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25)]">
-        <BoutonsEnvoi pret={pret} envoi={envoi} enregistrer={enregistrer} enLigne />
+        <BoutonsEnvoi pret={pret} envoi={envoi} progression={progression} enregistrer={enregistrer} enLigne />
       </div>
     </div>
   );
 }
 
-/* ── Une question numérotée, reliée à la suivante par un trait ── */
+/* ── Une question numérotée, reliée à la suivante par un trait qui se remplit ── */
+type EtatQuestion = "fait" | "actif" | "avenir";
+
 function Question({
   numero,
   titre,
   aide,
-  fait,
+  etat,
   optionnel,
   dernier,
+  refLigne,
   children,
 }: {
   numero: number;
   titre: string;
   aide?: string;
-  fait: boolean;
+  etat: EtatQuestion;
   optionnel?: boolean;
   dernier?: boolean;
+  refLigne?: React.Ref<HTMLLIElement>;
   children: React.ReactNode;
 }) {
+  const fait = etat === "fait";
+  const actif = etat === "actif";
   return (
-    <li className="relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-4 pb-8">
-      {!dernier && <span aria-hidden className={`absolute left-[1.06rem] top-10 bottom-1 w-0.5 transition-colors ${fait ? "bg-[#F0822A]" : "bg-slate-200"}`} />}
+    <li ref={refLigne} tabIndex={refLigne ? -1 : undefined} className="relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-4 pb-8 focus:outline-none">
+      {!dernier && (
+        <span aria-hidden className="absolute left-[1.06rem] top-10 bottom-1 w-0.5 bg-slate-200 overflow-hidden">
+          {/* le trait se remplit vers la question suivante, puis celle-ci s'allume */}
+          <span
+            className={`absolute inset-0 bg-[#F0822A] origin-top transition-transform duration-500 ease-out motion-reduce:transition-none ${fait ? "scale-y-100" : "scale-y-0"}`}
+          />
+        </span>
+      )}
       <span
         aria-hidden
-        className={`relative z-10 w-9 h-9 flex items-center justify-center text-sm font-extrabold transition-colors ${
-          fait ? "bg-[#F0822A] text-white" : "bg-white border-2 border-slate-300 text-slate-500"
+        key={etat /* rejoue l'animation à chaque changement d'état */}
+        className={`relative z-10 w-9 h-9 flex items-center justify-center text-sm font-extrabold transition-colors duration-300 ${
+          fait
+            ? "bg-[#F0822A] text-white motion-safe:animate-[caisse-pop_420ms_cubic-bezier(.2,.9,.3,1.3)]"
+            : actif
+              ? "bg-white border-2 border-[#F0822A] text-[#C25E00] motion-safe:animate-[caisse-halo_1.8s_ease-out_500ms_infinite]"
+              : "bg-white border-2 border-slate-200 text-slate-400"
         }`}
       >
         {fait ? "✓" : numero}
       </span>
-      <div className="min-w-0">
-        <h2 className="text-lg font-bold text-slate-900 leading-tight pt-1.5">
+      <div
+        className={`min-w-0 transition-opacity duration-500 ${etat === "avenir" ? "opacity-55 hover:opacity-100 focus-within:opacity-100" : "opacity-100"} ${
+          actif ? "motion-safe:animate-[caisse-entree_450ms_ease-out_250ms_both]" : ""
+        }`}
+      >
+        <h2 className={`text-lg font-bold leading-tight pt-1.5 transition-colors duration-300 ${actif || fait ? "text-slate-900" : "text-slate-500"}`}>
           {titre}
           {optionnel && <span className="ml-2 text-xs font-semibold text-slate-400 align-middle">facultatif</span>}
         </h2>
@@ -426,7 +491,7 @@ function ApercuPiece({ type, montant, motif, demandeur, beneficiaire, pieces }: 
     <div className="drop-shadow-[0_14px_22px_rgba(15,23,42,0.16)]">
       <div className="bg-white" style={{ WebkitMaskImage: bordDecoupe, WebkitMaskSize: "16px 100%", maskImage: bordDecoupe, maskSize: "16px 100%" }}>
         <div className="h-1.5" style={{ background: ORANGE }} />
-        <div className="px-5 pt-4 pb-8">
+        <div className="px-5 pt-4 pb-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-extrabold tracking-wide text-slate-900">AGILLY</p>
@@ -455,62 +520,47 @@ function ApercuPiece({ type, montant, motif, demandeur, beneficiaire, pieces }: 
             <dt className="text-slate-500">Date</dt>
             <dd className="text-slate-900">{aujourdhui}</dd>
           </dl>
-          <p className="text-[11px] text-slate-400 mt-3">Le numéro de pièce est attribué par la caisse une fois la demande accordée.</p>
         </div>
       </div>
     </div>
   );
 }
 
-/* ── Qui va valider, dans l'ordre du schéma de la DFC ── */
-function QuiValide({ superieur, type }: { superieur: string | null; type: TypeCaisse }) {
-  const etapes: { nom: string; role: string; sigle: string }[] = [
-    ...(superieur ? [{ nom: superieur, role: "Votre supérieur hiérarchique", sigle: initiales(superieur) }] : []),
-    { nom: "Trésorerie", role: "Vérifie la disponibilité des fonds", sigle: "TR" },
-    { nom: "DFC", role: "Direction financière et comptable", sigle: "DFC" },
-    { nom: "DG", role: "Direction générale", sigle: "DG" },
-  ];
-  return (
-    <div className="bg-white border border-slate-200 p-4">
-      <h3 className="text-sm font-bold text-slate-900">Qui va valider</h3>
-      <p className="text-xs text-slate-500 mt-0.5">Dans cet ordre. Vous êtes prévenu à chaque étape ; si quelqu’un refuse, la demande vous revient.</p>
-      {!superieur && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1.5 mt-2">Aucun supérieur n’est enregistré pour vous : la Trésorerie valide en premier.</p>}
-      <ol className="mt-3 flex flex-col">
-        {etapes.map((e, i) => (
-          <li key={e.nom} className="relative flex items-center gap-3 pb-3 last:pb-0">
-            {i < etapes.length - 1 && <span aria-hidden className="absolute left-[0.94rem] top-8 bottom-0 w-px bg-slate-200" />}
-            <span className="relative z-10 w-8 h-8 shrink-0 bg-slate-100 text-slate-700 text-[10px] font-bold flex items-center justify-center">{e.sigle}</span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-slate-900 truncate">{e.nom}</span>
-              <span className="block text-xs text-slate-500">{e.role}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="text-xs text-slate-600 mt-3 pt-3 border-t border-slate-100">
-        Ensuite : {type === "AVANCE" ? "le caissier" : "la comptabilité"} édite la pièce, l’argent est remis contre signature d’un bon, puis l’opération est comptabilisée.
-      </p>
-    </div>
-  );
-}
-
-function BoutonsEnvoi({ pret, envoi, enregistrer, enLigne }: { pret: boolean; envoi: null | "brouillon" | "envoi"; enregistrer: (soumettre: boolean) => void; enLigne?: boolean }) {
+function BoutonsEnvoi({
+  pret,
+  envoi,
+  progression,
+  enregistrer,
+  enLigne,
+}: {
+  pret: boolean;
+  envoi: null | "brouillon" | "envoi";
+  progression: string;
+  enregistrer: (soumettre: boolean) => void;
+  enLigne?: boolean;
+}) {
   return (
     <>
       <button
         type="button"
         disabled={!pret || envoi !== null}
+        aria-busy={envoi === "envoi" || undefined}
         onClick={() => enregistrer(true)}
-        className={`${enLigne ? "flex-1" : "w-full"} px-5 py-3 text-sm font-bold text-white bg-[#F0822A] hover:bg-[#D96F1D] disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#F0822A]`}
+        className={`${enLigne ? "flex-1 min-w-0" : "w-full"} inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#F0822A] hover:bg-[#D96F1D] disabled:cursor-not-allowed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#F0822A] ${
+          envoi === "envoi" ? "cursor-progress" : "disabled:bg-slate-300"
+        }`}
       >
-        {envoi === "envoi" ? "Envoi en cours…" : "Envoyer ma demande"}
+        {envoi === "envoi" && <Rouet />}
+        <span className="truncate">{envoi === "envoi" ? progression : "Envoyer ma demande"}</span>
       </button>
       <button
         type="button"
         disabled={envoi !== null}
+        aria-busy={envoi === "brouillon" || undefined}
         onClick={() => enregistrer(false)}
-        className={`${enLigne ? "" : "w-full"} px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`}
+        className={`${enLigne ? "" : "w-full"} inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`}
       >
+        {envoi === "brouillon" && <Rouet />}
         {envoi === "brouillon" ? "Enregistrement…" : enLigne ? "Brouillon" : "Enregistrer en brouillon"}
       </button>
     </>

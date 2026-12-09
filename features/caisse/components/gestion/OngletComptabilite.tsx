@@ -36,7 +36,7 @@ export function OngletComptabilite() {
         </div>
       </Carte>
       <Carte titre="À comptabiliser">
-        {liste ? <TableauDemandes demandes={liste.filter((d) => d.statut === "BON_ARCHIVE")} vide="Aucun dossier en attente de comptabilisation." montrerDemandeur /> : <Chargement />}
+        {liste ? <TableauDemandes demandes={liste.filter((d) => d.statut === "BON_ARCHIVE")} vide="Aucun dossier en attente de comptabilisation." montrerDemandeur /> : <Chargement forme="tableau" />}
       </Carte>
     </div>
   );

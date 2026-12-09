@@ -32,8 +32,9 @@ export function TitrePage({ titre, sousTitre, action }: { titre: string; sousTit
 export function Bouton({
   children,
   variante = "primaire",
+  chargement = false,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variante?: "primaire" | "secondaire" | "danger" }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variante?: "primaire" | "secondaire" | "danger"; chargement?: boolean }) {
   const classes = {
     primaire: "bg-[#F0822A] hover:bg-[#d96f1c] text-white border-[#F0822A]",
     secondaire: "bg-white hover:bg-slate-50 text-slate-700 border-slate-300",
@@ -42,8 +43,11 @@ export function Bouton({
   return (
     <button
       {...props}
-      className={`px-4 py-2 text-sm font-bold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${classes} ${props.className ?? ""}`}
+      disabled={props.disabled || chargement}
+      aria-busy={chargement || undefined}
+      className={`inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${chargement ? "disabled:opacity-80 disabled:cursor-progress" : ""} ${classes} ${props.className ?? ""}`}
     >
+      {chargement && <Rouet />}
       {children}
     </button>
   );
@@ -58,8 +62,134 @@ export function Carte({ titre, children, className = "" }: { titre?: string; chi
   );
 }
 
-export function Chargement() {
-  return <p className="text-sm text-slate-500 py-10 text-center">Chargement…</p>;
+/* ── Chargement : des squelettes qui ont la forme du contenu attendu ── */
+
+/** Un bloc gris parcouru d'un reflet, à la place d'un texte ou d'une image */
+export function Os({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`block relative overflow-hidden bg-slate-200/80 after:absolute after:inset-0 after:bg-gradient-to-r after:from-transparent after:via-white/70 after:to-transparent after:-translate-x-full motion-safe:after:animate-[caisse-reflet_1.4s_ease-in-out_infinite] ${className}`}
+    />
+  );
+}
+
+/** Petit cercle qui tourne, dans un bouton pendant un envoi */
+export function Rouet({ className = "" }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 motion-safe:animate-[caisse-tourne_0.8s_linear_infinite] ${className}`} fill="none">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FriseSquelette({ taille }: { taille: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      {Array.from({ length: 9 }).map((_, i) => (
+        <React.Fragment key={i}>
+          <Os className={`${taille} shrink-0`} />
+          {i < 8 && <Os className="h-px flex-1" />}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+function SqueletteCarte() {
+  return (
+    <div className="bg-white border border-slate-200 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex gap-3 flex-1 min-w-0">
+          <Os className="w-10 h-10 shrink-0" />
+          <div className="flex-1 flex flex-col gap-2 pt-0.5">
+            <Os className="h-2.5 w-24" />
+            <Os className="h-3.5 w-3/5" />
+            <Os className="h-2.5 w-40 max-w-full" />
+          </div>
+        </div>
+        <Os className="h-5 w-28" />
+      </div>
+      <Os className="h-3 w-2/3 mt-4" />
+      <div className="mt-4">
+        <FriseSquelette taille="w-6 h-6" />
+      </div>
+    </div>
+  );
+}
+
+function SqueletteTableau({ lignes }: { lignes: number }) {
+  return (
+    <div className="bg-white">
+      <div className="grid grid-cols-[1.2fr_2fr_1fr_1fr] gap-4 pb-3 border-b border-slate-200">
+        {[0, 1, 2, 3].map((i) => <Os key={i} className="h-2.5 w-2/3" />)}
+      </div>
+      {Array.from({ length: lignes }).map((_, i) => (
+        <div key={i} className="grid grid-cols-[1.2fr_2fr_1fr_1fr] gap-4 py-3.5 border-b border-slate-100 items-center">
+          <Os className="h-3 w-4/5" />
+          <Os className={`h-3 ${i % 2 ? "w-3/5" : "w-4/5"}`} />
+          <Os className="h-5 w-20 max-w-full" />
+          <Os className="h-3 w-3/4 justify-self-end" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SqueletteDossier() {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="bg-white border border-slate-200 p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex-1 flex flex-col gap-2.5">
+            <Os className="h-2.5 w-48 max-w-full" />
+            <Os className="h-6 w-3/5" />
+            <Os className="h-3 w-64 max-w-full" />
+          </div>
+          <Os className="h-7 w-36" />
+        </div>
+        <Os className="h-4 w-1/2 mt-5" />
+        <div className="mt-5">
+          <FriseSquelette taille="w-7 h-7" />
+        </div>
+      </div>
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4">
+        <div className="bg-white border border-slate-200 p-5 flex flex-col gap-3">
+          <Os className="h-3 w-32" />
+          <Os className="h-10 w-full" />
+          <Os className="h-3 w-3/4" />
+          <Os className="h-3 w-2/3" />
+        </div>
+        <div className="bg-white border border-slate-200 p-5 flex flex-col gap-3">
+          <Os className="h-3 w-24" />
+          <Os className="h-12 w-full" />
+          <Os className="h-12 w-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Remplace le contenu pendant le chargement. Le squelette apparaît après un court instant,
+ * pour ne pas clignoter quand la réponse arrive presque tout de suite.
+ */
+export function Chargement({ forme = "cartes", nombre = 3 }: { forme?: "cartes" | "tableau" | "dossier"; nombre?: number }) {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="motion-safe:animate-[caisse-apparition_300ms_ease-out_150ms_both]">
+      <span className="sr-only">Chargement en cours…</span>
+      {forme === "dossier" ? (
+        <SqueletteDossier />
+      ) : forme === "tableau" ? (
+        <SqueletteTableau lignes={nombre + 2} />
+      ) : (
+        <div className="flex flex-col gap-3">
+          {Array.from({ length: nombre }).map((_, i) => <SqueletteCarte key={i} />)}
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ── Parcours du dossier, de gauche à droite (même présentation que les congés) ──

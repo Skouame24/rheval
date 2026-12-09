@@ -41,7 +41,7 @@ export function OngletDemandes() {
           ))}
         </select>
       </div>
-      <Carte>{liste ? <TableauDemandes demandes={filtrees} vide="Aucune demande ne correspond." montrerDemandeur /> : <Chargement />}</Carte>
+      <Carte>{liste ? <TableauDemandes demandes={filtrees} vide="Aucune demande ne correspond." montrerDemandeur /> : <Chargement forme="tableau" />}</Carte>
     </div>
   );
 }

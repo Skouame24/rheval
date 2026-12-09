@@ -69,7 +69,7 @@ export default function DetailDemandeCaissePage() {
   };
 
   if (introuvable) return <p className="text-sm text-slate-600">Cette demande est introuvable ou ne vous est pas accessible.</p>;
-  if (!d) return <Chargement />;
+  if (!d) return <Chargement forme="dossier" />;
 
   const a = (x: string) => d.actions.includes(x);
   const justificatifs = d.fichiers.filter((f) => f.nature === "JUSTIFICATIF");

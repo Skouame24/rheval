@@ -117,7 +117,7 @@ export default function ParametresCaisse() {
     return () => clearTimeout(t);
   }, [q, admin, personne]);
 
-  if (!habilitations) return <Chargement />;
+  if (!habilitations) return <Chargement forme="tableau" />;
 
   const attribuer = async () => {
     if (!personne) return;

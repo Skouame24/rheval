@@ -170,7 +170,7 @@ function BarreHaut() {
 
 export function CaisseShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { erreur, aTraiter, aRole, chargement } = useCaisse();
+  const { erreur, aTraiter, aRole, chargement, traiteDesDossiers } = useCaisse();
 
   const finance = aRole("TRESORIER", "DFC", "DG", "CAISSIER", "COMPTABLE", "ADMIN_CAISSE", "AUDITEUR");
   const sections: Array<{ titre: string; liens: Lien[] }> = [
@@ -183,7 +183,7 @@ export function CaisseShell({ children }: { children: React.ReactNode }) {
     },
     {
       titre: "Ce que je dois traiter",
-      liens: [{ label: "À faire", href: "/caisse/a-faire", icone: <IconeAFaire />, badge: aTraiter || undefined, visible: true }],
+      liens: [{ label: "À faire", href: "/caisse/a-faire", icone: <IconeAFaire />, badge: aTraiter || undefined, visible: traiteDesDossiers }],
     },
     {
       titre: "Finance",

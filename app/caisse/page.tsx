@@ -57,7 +57,7 @@ function Chiffre({ libelle, valeur, accent = false, lien }: { libelle: string; v
 }
 
 export default function AccueilCaisse() {
-  const { profil, aTraiter } = useCaisse();
+  const { profil, aTraiter, traiteDesDossiers } = useCaisse();
   const [mes, setMes] = useState<DemandeCaisse[] | null>(null);
 
   useEffect(() => {
@@ -82,11 +82,11 @@ export default function AccueilCaisse() {
               circuler : chacun valide en ligne et vous êtes prévenu à chaque étape.
             </p>
           </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 w-full lg:w-auto lg:min-w-[560px]">
+          <div className={`grid grid-cols-2 ${traiteDesDossiers ? "lg:grid-cols-4 lg:min-w-[560px]" : "lg:grid-cols-3 lg:min-w-[420px]"} gap-2 w-full lg:w-auto`}>
             <Chiffre libelle="En cours" valeur={mes ? enCours.length : "…"} lien="/caisse/demandes" />
             <Chiffre libelle="À compléter" valeur={mes ? aCorriger : "…"} lien="/caisse/demandes" />
             <Chiffre libelle="Prêt à retirer" valeur={mes ? aRetirer : "…"} lien="/caisse/demandes" />
-            <Chiffre libelle="À faire par moi" valeur={aTraiter} accent={aTraiter > 0} lien="/caisse/a-faire" />
+            {traiteDesDossiers && <Chiffre libelle="À faire par moi" valeur={aTraiter} accent={aTraiter > 0} lien="/caisse/a-faire" />}
           </div>
         </div>
       </section>
@@ -154,7 +154,7 @@ export default function AccueilCaisse() {
           {enCours.length > 0 && <Link href="/caisse/demandes" className="text-xs font-bold text-[#C25E00] hover:underline">Tout voir</Link>}
         </div>
         {!mes ? (
-          <Chargement />
+          <Chargement nombre={2} />
         ) : enCours.length === 0 ? (
           <div className="bg-white border border-dashed border-slate-300 p-8 text-center">
             <div className="w-12 h-12 mx-auto flex items-center justify-center bg-slate-50 text-slate-400"><IconeFacture taille={24} /></div>
