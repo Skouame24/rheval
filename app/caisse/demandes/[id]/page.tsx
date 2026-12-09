@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { caisseApi, type Caisse, type DetailDemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse } from "@/features/caisse/CaisseContext";
@@ -15,6 +15,19 @@ const champ = "w-full border border-slate-300 bg-white px-3 py-2 text-sm focus:o
 export default function DetailDemandeCaissePage() {
   const { id } = useParams<{ id: string }>();
   const { profil } = useCaisse();
+  const router = useRouter();
+  // Revient à la page d'où l'on vient (Mes demandes, À faire, Historique…) ; sinon à Mes demandes
+  const retour = () => (window.history.length > 1 ? router.back() : router.push("/caisse/demandes"));
+  const boutonRetour = (
+    <button
+      type="button"
+      onClick={retour}
+      className="inline-flex items-center gap-2 mb-4 px-3 py-2 -ml-3 text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F0822A]"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+      Retour
+    </button>
+  );
   const [d, setD] = useState<DetailDemandeCaisse | null>(null);
   const [introuvable, setIntrouvable] = useState(false);
   const [occupe, setOccupe] = useState(false);
@@ -68,7 +81,13 @@ export default function DetailDemandeCaissePage() {
     }
   };
 
-  if (introuvable) return <p className="text-sm text-slate-600">Cette demande est introuvable ou ne vous est pas accessible.</p>;
+  if (introuvable)
+    return (
+      <div>
+        {boutonRetour}
+        <p className="text-sm text-slate-600">Cette demande est introuvable ou ne vous est pas accessible.</p>
+      </div>
+    );
   if (!d) return <Chargement forme="dossier" />;
 
   const a = (x: string) => d.actions.includes(x);
@@ -79,6 +98,7 @@ export default function DetailDemandeCaissePage() {
 
   return (
     <div>
+      {boutonRetour}
       <div className="bg-white border border-slate-200 p-5 mb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
