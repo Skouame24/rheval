@@ -203,7 +203,7 @@ const ACTEUR_AVAL: Record<string, string> = { CAISSIER: "Caissier", COMPTABLE: "
  * phase 1 = demande puis une validation par niveau ; phase 2 = 6. édition et archivage de la pièce (GED),
  * 7. sortie de caisse et bon (hors GED), 8. scan du bon et archivage, 9. comptabilisation.
  */
-export function Parcours({ d, compact = false }: { d: Pick<DemandeCaisse, "statut" | "circuit" | "etape" | "superieurId" | "type">; compact?: boolean }) {
+export function Parcours({ d, compact = false, sansLibelle = false }: { d: Pick<DemandeCaisse, "statut" | "circuit" | "etape" | "superieurId" | "type">; compact?: boolean; sansLibelle?: boolean }) {
   const roles = (d.circuit?.etapes ?? [{ ordre: 1, role: "SUPERIEUR" }, { ordre: 2, role: "TRESORIER" }, { ordre: 3, role: "DFC" }, { ordre: 4, role: "DG" }])
     .slice()
     .sort((a, b) => a.ordre - b.ordre)
@@ -247,7 +247,7 @@ export function Parcours({ d, compact = false }: { d: Pick<DemandeCaisse, "statu
             />
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-slate-500">
+        <p className={`mt-1.5 text-xs text-slate-500 ${sansLibelle ? "sr-only" : ""}`}>
           {!annulee && !termine && <span className="font-semibold text-slate-700 tabular-nums">Étape {courant + 1} sur {steps.length} · </span>}
           {libelle}
         </p>
