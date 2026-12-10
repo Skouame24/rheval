@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { caisseApi, type Caisse, type DetailDemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { signalerMajCaisse } from "@/features/caisse/CaisseContext";
 import { Bouton, Carte, Chargement, Parcours } from "@/features/caisse/components/Elements";
 import { useCaisse } from "@/features/caisse/CaisseContext";
@@ -202,7 +203,7 @@ export default function DetailDemandeCaissePage() {
                   <div className="flex flex-wrap gap-2">
                     {a("soumettre") && <Bouton disabled={occupe} onClick={() => agir(() => caisseApi.soumettre(d.id), d.statut === "RETOURNEE" ? "Demande renvoyée." : "Demande envoyée.", "La demande n'a pas pu être soumise.")}>{d.statut === "RETOURNEE" ? "Renvoyer ma demande" : "Envoyer ma demande"}</Bouton>}
                     {a("modifier") && !edition && <Bouton variante="secondaire" onClick={() => setEdition({ montant: String(d.montant), motif: d.motif, beneficiaire: d.beneficiaire ?? "" })}>Corriger</Bouton>}
-                    {a("annuler") && <Bouton variante="danger" disabled={occupe} onClick={() => { if (window.confirm("Annuler définitivement cette demande ?")) agir(() => caisseApi.annuler(d.id), "Demande annulée.", "La demande n'a pas pu être annulée."); }}>Annuler la demande</Bouton>}
+                    {a("annuler") && <Bouton variante="danger" disabled={occupe} onClick={async () => { const ok = await confirmer({ titre: "Annuler cette demande ?", message: `Demande ${d.reference}.`, points: ["La demande sort du circuit de validation.", "Une demande annulée ne peut pas être réactivée."], libelleConfirmer: "Annuler la demande", libelleAnnuler: "Garder la demande", ton: "danger" }); if (ok) agir(() => caisseApi.annuler(d.id), "Demande annulée.", "La demande n'a pas pu être annulée."); }}>Annuler la demande</Bouton>}
                   </div>
                 )}
 

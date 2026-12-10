@@ -9,6 +9,7 @@
 "use client";
 
 import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { PiecesJointesListe } from "@/features/absences/components/PiecesJointesListe";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -120,13 +121,12 @@ export default function ValidationsInboxPage() {
   };
 
   const handleRevokeDelegation = async () => {
-    if (
-      !confirm(
-        "Voulez-vous révoquer l'intérim et reprendre immédiatement la main sur vos validations ?"
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmer({
+      titre: "Mettre fin à l'intérim ?",
+      points: ["Vous reprenez immédiatement la main sur vos validations.", "La personne désignée ne pourra plus valider à votre place."],
+      libelleConfirmer: "Mettre fin à l'intérim",
+    });
+    if (!ok) return;
     setIsRevokingDelegation(true);
     try {
       await demandesApi.revokeDelegation();

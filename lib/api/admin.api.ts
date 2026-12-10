@@ -60,6 +60,16 @@ export const adminApi = {
     return client.delete<{ success: boolean }>(`/admin/users/${id}`);
   },
 
+  /** GET /api/mail/status — vérifie réellement la connexion au serveur d'envoi d'e-mails */
+  verifierSmtp: async (): Promise<{ ok: boolean; message: string }> => {
+    return client.get<{ ok: boolean; message: string }>("/mail/status");
+  },
+
+  /** GET /api/health — vérifie que l'API répond */
+  verifierServeur: async (): Promise<{ status: string; date: string }> => {
+    return client.get<{ status: string; date: string }>("/health");
+  },
+
   /**
    * GET /api/admin/audit-logs
    * Journal d'audit inaltérable (accès, modifications, signatures).

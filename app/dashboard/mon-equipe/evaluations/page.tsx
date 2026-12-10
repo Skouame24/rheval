@@ -7,6 +7,7 @@
 
 "use client";
 
+import { toast } from "@/lib/ui/toast";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -174,7 +175,7 @@ export default function EvaluationsEquipePage() {
   }, [phaseTab, fichesObjectifs, fichesEvaluations]);
 
   const handleExportSingle = (item: EvaluationCycle) => {
-    exporterFicheExcel(item.id).catch((e) => console.error("[Export Excel] ", e));
+    exporterFicheExcel(item.id).then(() => toast.succes("La fiche a été téléchargée (fichier Excel).")).catch((e) => toast.depuisErreur(e, "La fiche n'a pas pu être exportée."));
   };
 
   return (

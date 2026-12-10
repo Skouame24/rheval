@@ -9,6 +9,8 @@ import { WorkflowStepper } from "@/components/shared/WorkflowStepper";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEstSecondNiveau } from "@/features/evaluation/hooks/useEstSecondNiveau";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
+import { toast } from "@/lib/ui/toast";
+import { confirmer, demanderMotif } from "@/lib/ui/confirmer";
 import { FileSpreadsheetIcon } from "@/components/ui/Icons";
 
 interface FicheEvaluationModalProps {
@@ -76,7 +78,7 @@ export function FicheEvaluationModal({
   const [objectifs, setObjectifs] = useState<ObjectifData[]>(INITIAL_OBJECTIFS);
   const [activeTab, setActiveTab] = useState<"N1" | "N2" | "RH">("N1");
 
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving] = useState(false); // les décisions passent par la fenêtre de confirmation (chargement inclus)
   const [isLoadingFiche, setIsLoadingFiche] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [fetchedEval, setFetchedEval] = useState<any | null>(null);
@@ -527,10 +529,22 @@ export function FicheEvaluationModal({
     );
   };
 
+  const noteSur20 = (n: number) => `${n.toFixed(2).replace(".", ",")}/20`;
+  const FICHE_INTROUVABLE = "Fiche d'évaluation introuvable : fermez puis rouvrez la fiche.";
+
+  /** Fin commune d'une décision : statut à jour, message visible, liste rafraîchie, fermeture. */
+  const apresDecision = (statut: string, message: string, extra: Record<string, unknown> = {}) => {
+    setFetchedEval((prev: any) => (prev ? { ...prev, statut, ...extra } : { statut, ...extra }));
+    setSaveSuccessMsg(message);
+    toast.succes(message);
+    if (onSaved) onSaved();
+    setTimeout(() => onClose(), 1200);
+  };
+
   // Formations Handlers (Manager N+1)
   const handleAddFormation = async () => {
     if (!newFormationIntitule.trim()) {
-      alert("Veuillez renseigner l'intitulé de la formation recommandée.");
+      toast.attention("Renseignez l'intitulé de la formation recommandée.");
       return;
     }
 
@@ -560,8 +574,14 @@ export function FicheEvaluationModal({
         if (res?.id) {
           setFormations((prev) => prev.map((f) => (f.id === item.id ? { ...f, id: res.id } : f)));
         }
+        toast.succes(`« ${item.intitule} » ajoutée au plan de développement.`);
       } catch (err) {
-        console.error("[FicheEvaluationModal] Erreur ajout formation:", err);
+        // L'écran revient à l'état réel : la formation n'a pas été enregistrée
+        setFormations((prev) => prev.filter((f) => f.id !== item.id));
+        setNewFormationIntitule(item.intitule);
+        setNewFormationObjectif(item.objectifVise);
+        setShowAddFormationForm(true);
+        toast.depuisErreur(err, "La formation n'a pas pu être ajoutée.");
       } finally {
         setIsAddingFormation(false);
       }
@@ -569,172 +589,290 @@ export function FicheEvaluationModal({
   };
 
   const handleDeleteFormation = async (formationId?: string, index?: number) => {
-    if (!confirm("Voulez-vous retirer cette formation du plan de développement ?")) return;
-    setFormations((prev) => prev.filter((f, idx) => (formationId ? f.id !== formationId : idx !== index)));
+    const position = formations.findIndex((f, idx) => (formationId ? f.id === formationId : idx === index));
+    if (position < 0) return;
+    const retiree = formations[position];
+    const remettreLocalement = (f: typeof retiree) =>
+      setFormations((prev) => {
+        const copie = [...prev];
+        copie.splice(Math.min(position, copie.length), 0, f);
+        return copie;
+      });
 
-    if (resolvedFicheId && formationId && !formationId.startsWith("temp-")) {
+    // Retrait immédiat, réversible depuis le toast (pas de confirmation préalable)
+    setFormations((prev) => prev.filter((_, idx) => idx !== position));
+    const surServeur = Boolean(resolvedFicheId && retiree.id && !String(retiree.id).startsWith("temp-"));
+    if (surServeur) {
       try {
-        await evaluationsApi.deleteFormation(resolvedFicheId, formationId);
+        await evaluationsApi.deleteFormation(resolvedFicheId!, retiree.id!);
       } catch (err) {
-        console.error("[FicheEvaluationModal] Erreur suppression formation:", err);
+        remettreLocalement(retiree);
+        toast.depuisErreur(err, "La formation n'a pas pu être retirée.");
+        return;
       }
     }
+    toast.avecAction(`« ${retiree.intitule} » retirée du plan de développement.`, "Annuler", async () => {
+      if (!surServeur) return remettreLocalement(retiree);
+      try {
+        const res = await evaluationsApi.addFormation(resolvedFicheId!, {
+          intitule: retiree.intitule,
+          delai: retiree.delai,
+          priorite: retiree.priorite,
+          objectifVise: retiree.objectifVise,
+        });
+        remettreLocalement({ ...retiree, id: res?.id ?? retiree.id });
+        toast.succes(`« ${retiree.intitule} » remise dans le plan.`);
+      } catch (err) {
+        toast.depuisErreur(err, "La formation n'a pas pu être remise dans le plan.");
+      }
+    });
   };
 
-  // Enregistrement N+1
+  // Transmission N+1 → Direction (les notes ne sont plus modifiables ensuite)
   const handleSaveEvaluation = async () => {
     if (!resolvedFicheId) {
-      alert("Aucune fiche d'évaluation associée trouvée.");
+      toast.erreur(FICHE_INTROUVABLE);
       return;
     }
-    setIsSaving(true);
-    setSaveSuccessMsg(null);
-    try {
-      await evaluationsApi.submitNotesN1(resolvedFicheId, {
-        evaluationCycleId: resolvedFicheId,
-        notes: objectifs.map((o) => ({
-          objectifId: o.id,
-          note: o.noteObtenue,
-          commentaire: o.commentaire,
-        })),
-        formations: formations.map((f) => ({
-          id: f.id,
-          intitule: f.intitule,
-          delai: f.delai,
-          priorite: f.priorite,
-          objectifVise: f.objectifVise,
-        })),
-        observations: observationN1,
-      });
-      setFetchedEval((prev: any) => prev ? { ...prev, statut: "EVALUATION_N2" } : { statut: "EVALUATION_N2" });
-      setSaveSuccessMsg("L'évaluation du manager et le plan de formation ont été validés et transmis à la Direction.");
-      if (onSaved) onSaved();
-      setTimeout(() => {
-        onClose();
-      }, 1200);
-    } catch (err: any) {
-      console.error("[FicheEvaluationModal] Save error:", err);
-      alert("Erreur lors de l'enregistrement : " + (err.message || "Erreur serveur"));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // Validation Évaluation Direction
-  const handleSaveN2 = async (customDecision?: "APPROUVE" | "REJETE") => {
-    if (!resolvedFicheId) {
-      alert("Aucune fiche d'évaluation trouvée pour validation.");
-      return;
-    }
-    setIsSaving(true);
-    setSaveSuccessMsg(null);
-    const finalDecision = customDecision || (decisionN2 as any);
-    try {
-      if (currentStatut === "VALIDATION_OBJECTIFS_N2") {
-        await evaluationsApi.validateObjectifsN2(resolvedFicheId, {
-          decision: finalDecision,
-          observations: observationN2 || (finalDecision === "APPROUVE" ? "Objectifs validés par la Direction." : "Objectifs rejetés et renvoyés au manager."),
-        });
-
-        const nextSt = finalDecision === "REJETE" ? "FIXATION_OBJECTIFS" : "EVALUATION_N1";
-        setFetchedEval((prev: any) => prev ? { ...prev, statut: nextSt } : { statut: nextSt });
-        setSaveSuccessMsg(
-          finalDecision === "REJETE"
-            ? "Les objectifs ont été rejetés et renvoyés au manager."
-            : "Les objectifs ont été validés par la Direction ! Le responsable peut maintenant procéder à l'évaluation et à la notation."
-        );
-      } else {
-        await evaluationsApi.validateNotesN2(resolvedFicheId, {
-          decision: finalDecision,
-          observations: observationN2 || (finalDecision === "APPROUVE" ? "Évaluation validée sans réserve." : "Notes rejetées et renvoyées au manager."),
+    const aZero = objectifs.filter((o) => !Number(o.noteObtenue)).length;
+    const ok = await confirmer({
+      titre: "Transmettre l'évaluation à la Direction ?",
+      message: `${collabNom} : la fiche part en validation auprès de la Direction N+2.`,
+      points: [
+        `Note globale proposée : ${noteSur20(noteGlobaleN1)}.`,
+        `${objectifs.length} objectif${objectifs.length > 1 ? "s" : ""} noté${objectifs.length > 1 ? "s" : ""}, ${formations.length} formation${formations.length > 1 ? "s" : ""} recommandée${formations.length > 1 ? "s" : ""}.`,
+        ...(aZero > 0 ? [`Attention : ${aZero} objectif${aZero > 1 ? "s sont notés" : " est noté"} 0. Vérifiez qu'il ne s'agit pas d'un oubli.`] : []),
+        "Vous ne pourrez plus modifier les notes, sauf si la Direction vous renvoie la fiche.",
+      ],
+      libelleConfirmer: "Transmettre à la Direction",
+      action: () =>
+        evaluationsApi.submitNotesN1(resolvedFicheId, {
+          evaluationCycleId: resolvedFicheId,
           notes: objectifs.map((o) => ({
             objectifId: o.id,
-            note: Number(o.noteObtenue ?? 0),
+            note: o.noteObtenue,
             commentaire: o.commentaire,
           })),
-        });
-
-        const nextSt = finalDecision === "REJETE" ? "EVALUATION_N1" : "ACCORD_SALARIE";
-        setFetchedEval((prev: any) => prev ? { ...prev, statut: nextSt } : { statut: nextSt });
-        setSaveSuccessMsg(
-          finalDecision === "REJETE"
-            ? "L'évaluation a été rejetée et renvoyée au manager."
-            : "L'évaluation a été validée avec succès et transmise au collaborateur."
-        );
-      }
-      if (onSaved) onSaved();
-      setTimeout(() => {
-        onClose();
-      }, 1200);
-    } catch (err: any) {
-      console.error("[FicheEvaluationModal] Direction Save error:", err);
-      alert("Erreur validation : " + (err.message || "Erreur serveur"));
-    } finally {
-      setIsSaving(false);
-    }
+          formations: formations.map((f) => ({
+            id: f.id,
+            intitule: f.intitule,
+            delai: f.delai,
+            priorite: f.priorite,
+            objectifVise: f.objectifVise,
+          })),
+          observations: observationN1,
+        }),
+    });
+    if (!ok) return;
+    apresDecision("EVALUATION_N2", "L'évaluation et le plan de formation ont été transmis à la Direction.");
   };
 
-  // Validation Finale / Clôture RH
-  const handleValiderRH = async (targetStatut: "VALIDE" | "CLOTURE" | "ARBITRAGE") => {
+  // Décision de la Direction N+2 (objectifs ou notes)
+  const handleSaveN2 = async (customDecision?: "APPROUVE" | "REJETE") => {
     if (!resolvedFicheId) {
-      alert("Aucune fiche d'évaluation trouvée pour validation RH.");
+      toast.erreur(FICHE_INTROUVABLE);
       return;
     }
-    setIsSaving(true);
-    setSaveSuccessMsg(null);
+    const decision = customDecision || decisionN2;
+    const phaseObjectifs = currentStatut === "VALIDATION_OBJECTIFS_N2";
+    const envoyer = (dec: "APPROUVE" | "REJETE", observations: string) =>
+      phaseObjectifs
+        ? evaluationsApi.validateObjectifsN2(resolvedFicheId, { decision: dec, observations })
+        : evaluationsApi.validateNotesN2(resolvedFicheId, {
+            decision: dec,
+            observations,
+            notes: objectifs.map((o) => ({
+              objectifId: o.id,
+              note: Number(o.noteObtenue ?? 0),
+              commentaire: o.commentaire,
+            })),
+          });
+
+    if (decision === "REJETE") {
+      // Motif obligatoire : le manager doit savoir quoi corriger
+      const motif = await demanderMotif({
+        titre: phaseObjectifs ? "Renvoyer les objectifs au manager" : "Renvoyer l'évaluation au manager",
+        message: "Le manager verra ce motif et devra corriger la fiche avant de vous la renvoyer.",
+        libelle: "Ce que le manager doit revoir",
+        placeholder: "Ex. L'objectif 2 n'est pas mesurable : précisez l'indicateur et la cible.",
+        valeur: observationN2,
+        min: 10,
+        libelleConfirmer: "Renvoyer au manager",
+        ton: "danger",
+        action: (m) => envoyer("REJETE", m),
+      });
+      if (motif === null) return;
+      setObservationN2(motif);
+      apresDecision(
+        phaseObjectifs ? "FIXATION_OBJECTIFS" : "EVALUATION_N1",
+        phaseObjectifs ? "Les objectifs ont été renvoyés au manager avec votre motif." : "L'évaluation a été renvoyée au manager avec votre motif.",
+      );
+      return;
+    }
+
+    const ok = await confirmer(
+      phaseObjectifs
+        ? {
+            titre: "Valider les objectifs ?",
+            message: `Objectifs de ${collabNom}.`,
+            points: [
+              `${objectifs.length} objectif${objectifs.length > 1 ? "s" : ""}, pondération totale ${totalPond} %.`,
+              "Le manager pourra ensuite évaluer et noter ces objectifs.",
+            ],
+            libelleConfirmer: "Valider les objectifs",
+            action: () => envoyer("APPROUVE", observationN2 || "Objectifs validés par la Direction."),
+          }
+        : {
+            titre: "Valider l'évaluation et la transmettre au collaborateur ?",
+            message: `Évaluation de ${collabNom}.`,
+            points: [
+              `Note globale : ${noteSur20(noteGlobaleN1)}.`,
+              "Le collaborateur pourra donner son accord ou contester auprès de la DRH.",
+              "Les notes ne seront plus modifiables par le manager.",
+            ],
+            libelleConfirmer: "Valider et transmettre",
+            action: () => envoyer("APPROUVE", observationN2 || "Évaluation validée sans réserve."),
+          },
+    );
+    if (!ok) return;
+    apresDecision(
+      phaseObjectifs ? "EVALUATION_N1" : "ACCORD_SALARIE",
+      phaseObjectifs
+        ? "Objectifs validés : le manager peut maintenant évaluer et noter."
+        : "Évaluation validée et transmise au collaborateur.",
+    );
+  };
+
+  // Validation finale, clôture ou mise en arbitrage par la DRH
+  const handleValiderRH = async (targetStatut: "VALIDE" | "CLOTURE" | "ARBITRAGE") => {
+    if (!resolvedFicheId) {
+      toast.erreur(FICHE_INTROUVABLE);
+      return;
+    }
     const finalNoteToSubmit = noteArbitrage !== "" && !isNaN(Number(noteArbitrage))
       ? Number(noteArbitrage)
       : Number(noteAffichee.toFixed(2));
-
-    try {
-      await evaluationsApi.validerParRh(resolvedFicheId, {
+    const arbitrage = targetStatut === "ARBITRAGE";
+    const envoyer = () =>
+      evaluationsApi.validerParRh(resolvedFicheId, {
         statut: targetStatut,
-        commentaire: commentaireRH || (targetStatut === "ARBITRAGE" ? "Dossier ouvert en arbitrage RH." : "Validation finale et clôture après arbitrage RH."),
+        commentaire: commentaireRH || (arbitrage ? "Dossier ouvert en arbitrage RH." : "Validation finale et clôture après arbitrage RH."),
         noteFinale: finalNoteToSubmit,
       });
 
-      setFetchedEval((prev: any) => prev ? { ...prev, statut: targetStatut, noteGlobale: finalNoteToSubmit } : { statut: targetStatut, noteGlobale: finalNoteToSubmit });
-
-      setSaveSuccessMsg(
-        targetStatut === "ARBITRAGE"
-          ? "Le dossier a été placé en arbitrage par la Direction RH."
-          : "La fiche d'évaluation a été validée et clôturée définitivement par la Direction RH."
-      );
-      if (onSaved) onSaved();
-      setTimeout(() => {
-        onClose();
-      }, 1500);
-    } catch (err: any) {
-      console.error("[FicheEvaluationModal] RH Save error:", err);
-      alert("Erreur validation RH : " + (err.message || "Erreur serveur"));
-    } finally {
-      setIsSaving(false);
-    }
+    const ok = await confirmer(
+      arbitrage
+        ? {
+            titre: "Placer le dossier en arbitrage ?",
+            message: `Évaluation de ${collabNom}.`,
+            points: [
+              "Une réunion d'arbitrage devra être organisée avec le collaborateur et son manager.",
+              "La note définitive sera fixée à l'issue de cette réunion.",
+            ],
+            libelleConfirmer: "Placer en arbitrage",
+            action: envoyer,
+          }
+        : {
+            titre: "Valider et clôturer définitivement la fiche ?",
+            message: `Évaluation de ${collabNom}.`,
+            points: [
+              `Note finale retenue : ${noteSur20(finalNoteToSubmit)}.`,
+              "La fiche passe en lecture seule pour tout le monde et rejoint l'historique.",
+              "Cette clôture ne peut pas être annulée depuis l'application.",
+            ],
+            libelleConfirmer: "Clôturer la fiche",
+            ton: "danger",
+            action: envoyer,
+          },
+    );
+    if (!ok) return;
+    apresDecision(
+      targetStatut,
+      arbitrage ? "Le dossier a été placé en arbitrage." : "La fiche a été validée et clôturée définitivement.",
+      { noteGlobale: finalNoteToSubmit },
+    );
   };
 
-  // Validation des Objectifs par les RH (Étape 2)
+  // Validation des objectifs par la DRH
   const handleValidateRhObjectifs = async (decision: "APPROUVE" | "REJETE") => {
-    if (!resolvedFicheId) return;
-    setIsSaving(true);
-    try {
-      await evaluationsApi.validateObjectifsRh(resolvedFicheId, { decision });
-      const nextSt = decision === "APPROUVE" ? "VALIDATION_OBJECTIFS_N2" : "FIXATION_OBJECTIFS";
-      setFetchedEval((prev: any) => prev ? { ...prev, statut: nextSt } : { statut: nextSt });
-      setSaveSuccessMsg(
-        decision === "APPROUVE"
-          ? "✓ Les objectifs ont été validés par les RH et transmis au N+2 !"
-          : "✓ Une révision des objectifs a été demandée au responsable N+1."
-      );
-      if (onSaved) onSaved();
-      setTimeout(() => {
-        onClose();
-      }, 1500);
-    } catch (err: any) {
-      console.error("[FicheEvaluationModal] RH Objectifs error:", err);
-      alert("Erreur validation RH : " + (err.message || "Erreur serveur"));
-    } finally {
-      setIsSaving(false);
+    if (!resolvedFicheId) {
+      toast.erreur(FICHE_INTROUVABLE);
+      return;
     }
+    if (decision === "REJETE") {
+      const motif = await demanderMotif({
+        titre: "Demander une révision des objectifs",
+        message: "Le manager N+1 verra ce motif et devra revoir les objectifs.",
+        libelle: "Ce que le manager doit revoir",
+        placeholder: "Ex. La pondération de l'objectif 3 est trop élevée au regard de son importance.",
+        min: 10,
+        libelleConfirmer: "Demander la révision",
+        ton: "danger",
+        action: (m) => evaluationsApi.validateObjectifsRh(resolvedFicheId, { decision: "REJETE", observations: m }),
+      });
+      if (motif === null) return;
+      apresDecision("FIXATION_OBJECTIFS", "Une révision des objectifs a été demandée au manager.");
+      return;
+    }
+    const ok = await confirmer({
+      titre: "Valider les objectifs ?",
+      message: `Objectifs de ${collabNom}.`,
+      points: [
+        `${objectifs.length} objectif${objectifs.length > 1 ? "s" : ""}, pondération totale ${totalPond} %.`,
+        "Les objectifs passent à l'étape suivante du circuit de validation.",
+      ],
+      libelleConfirmer: "Valider les objectifs",
+      action: () => evaluationsApi.validateObjectifsRh(resolvedFicheId, { decision: "APPROUVE" }),
+    });
+    if (!ok) return;
+    apresDecision("VALIDATION_OBJECTIFS_N2", "Objectifs validés et transmis à l'étape suivante.");
+  };
+
+  // Décision finale du collaborateur
+  const handleAccordSalarie = async () => {
+    if (!resolvedFicheId) {
+      toast.erreur(FICHE_INTROUVABLE);
+      return;
+    }
+    const observation = await demanderMotif({
+      titre: "Donner votre accord sur votre évaluation ?",
+      message: "Relisez vos notes, les commentaires et les formations proposées avant de confirmer.",
+      points: [
+        `Note globale : ${noteSur20(noteAffichee)}.`,
+        "Votre dossier d'évaluation sera clôturé et archivé.",
+        "Vous ne pourrez plus contester cette évaluation ensuite.",
+      ],
+      libelle: "Votre observation (facultatif)",
+      placeholder: "Un commentaire pour votre manager ou la DRH…",
+      facultatif: true,
+      attestation: "J'ai pris connaissance de mon évaluation et je donne mon accord.",
+      libelleConfirmer: "Donner mon accord",
+      action: (obs) =>
+        evaluationsApi.submitVisaSalarie(resolvedFicheId, {
+          accord: true,
+          observation: obs || "Accord donné par le collaborateur.",
+        }),
+    });
+    if (observation === null) return;
+    apresDecision("CLOTUREE", "Votre accord est enregistré : votre évaluation est clôturée.");
+  };
+
+  const handleContestationSalarie = async () => {
+    if (!resolvedFicheId) {
+      toast.erreur(FICHE_INTROUVABLE);
+      return;
+    }
+    const motif = await demanderMotif({
+      titre: "Contester votre évaluation",
+      message: "La Direction des ressources humaines examinera votre demande et organisera un arbitrage avec vous et votre manager.",
+      libelle: "Motif de votre contestation",
+      placeholder: "Expliquez sur quels objectifs ou quelles notes porte votre désaccord, et pourquoi.",
+      min: 20,
+      libelleConfirmer: "Envoyer ma contestation à la DRH",
+      action: (m) => evaluationsApi.submitVisaSalarie(resolvedFicheId, { accord: false, observation: m }),
+    });
+    if (motif === null) return;
+    apresDecision("ARBITRAGE_RH", "Votre contestation a été transmise à la DRH pour arbitrage.");
   };
 
   const collabNom = effectiveDossier ? `${effectiveDossier.prenom || ""} ${effectiveDossier.nom}`.trim() : (auth.user ? `${auth.user.prenom || ""} ${auth.user.nom}`.trim() : "Collaborateur Agilly");
@@ -1782,20 +1920,7 @@ export function FicheEvaluationModal({
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
                 <button
                   type="button"
-                  onClick={async () => {
-                    try {
-                      setIsSaving(true);
-                      await evaluationsApi.submitVisaSalarie(resolvedFicheId, { accord: true, observation: "Accord validé et signé sans réserve par le collaborateur." });
-                      setFetchedEval((prev: any) => prev ? { ...prev, statut: "CLOTUREE" } : { statut: "CLOTUREE" });
-                      setSaveSuccessMsg("✓ Votre accord a été validé ! Votre dossier d'évaluation 2026 est officiellement clôturé.");
-                      if (onSaved) onSaved();
-                      setTimeout(() => onClose(), 1500);
-                    } catch (err: any) {
-                      alert("Erreur validation : " + (err.message || "Erreur serveur"));
-                    } finally {
-                      setIsSaving(false);
-                    }
-                  }}
+                  onClick={handleAccordSalarie}
                   disabled={isSaving}
                   style={{
                     padding: "10px 20px",
@@ -1810,26 +1935,11 @@ export function FicheEvaluationModal({
                     gap: 8,
                   }}
                 >
-                  {isSaving ? "Clôture en cours..." : "✓ Confirmer mon accord & Clôturer l'évaluation"}
+                  {isSaving ? "Clôture en cours..." : "✓ Donner mon accord"}
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
-                    const motif = window.prompt("Veuillez préciser le motif de votre contestation pour la Direction des Ressources Humaines (arbitrage) :");
-                    if (!motif || !motif.trim()) return;
-                    try {
-                      setIsSaving(true);
-                      await evaluationsApi.submitVisaSalarie(resolvedFicheId, { accord: false, observation: motif.trim() });
-                      setFetchedEval((prev: any) => prev ? { ...prev, statut: "ARBITRAGE_RH" } : { statut: "ARBITRAGE_RH" });
-                      setSaveSuccessMsg("⚖ Votre demande d'arbitrage a été transmise à la Direction RH.");
-                      if (onSaved) onSaved();
-                      setTimeout(() => onClose(), 1500);
-                    } catch (err: any) {
-                      alert("Erreur contestation : " + (err.message || "Erreur serveur"));
-                    } finally {
-                      setIsSaving(false);
-                    }
-                  }}
+                  onClick={handleContestationSalarie}
                   disabled={isSaving}
                   style={{
                     padding: "10px 18px",
@@ -1841,7 +1951,7 @@ export function FicheEvaluationModal({
                     cursor: "pointer",
                   }}
                 >
-                  ⚖ Contester la note & Demander l'Arbitrage DRH
+                  Contester mon évaluation
                 </button>
               </div>
             </div>
@@ -2024,22 +2134,7 @@ export function FicheEvaluationModal({
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <button
                   type="button"
-                  onClick={async () => {
-                    const motif = window.prompt("Veuillez préciser le motif de votre contestation pour la Direction RH (arbitrage) :");
-                    if (!motif || !motif.trim()) return;
-                    try {
-                      setIsSaving(true);
-                      await evaluationsApi.submitVisaSalarie(resolvedFicheId, { accord: false, observation: motif.trim() });
-                      setFetchedEval((prev: any) => prev ? { ...prev, statut: "ARBITRAGE_RH" } : { statut: "ARBITRAGE_RH" });
-                      setSaveSuccessMsg("⚖ Votre contestation a été transmise à la Direction RH pour arbitrage.");
-                      if (onSaved) onSaved();
-                      setTimeout(() => onClose(), 1500);
-                    } catch (err: any) {
-                      alert("Erreur : " + (err.message || "Erreur serveur"));
-                    } finally {
-                      setIsSaving(false);
-                    }
-                  }}
+                  onClick={handleContestationSalarie}
                   disabled={isSaving}
                   style={{
                     padding: "8px 14px",
@@ -2051,24 +2146,11 @@ export function FicheEvaluationModal({
                     cursor: "pointer",
                   }}
                 >
-                  ⚖ Contester la note & Demander Arbitrage
+                  Contester mon évaluation
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
-                    try {
-                      setIsSaving(true);
-                      await evaluationsApi.submitVisaSalarie(resolvedFicheId, { accord: true, observation: "Accord validé et signé sans réserve par le salarié." });
-                      setFetchedEval((prev: any) => prev ? { ...prev, statut: "CLOTUREE" } : { statut: "CLOTUREE" });
-                      setSaveSuccessMsg("✓ Votre accord a été validé ! L'évaluation est officiellement clôturée.");
-                      if (onSaved) onSaved();
-                      setTimeout(() => onClose(), 1500);
-                    } catch (err: any) {
-                      alert("Erreur : " + (err.message || "Erreur serveur"));
-                    } finally {
-                      setIsSaving(false);
-                    }
-                  }}
+                  onClick={handleAccordSalarie}
                   disabled={isSaving}
                   style={{
                     padding: "8px 18px",
@@ -2080,7 +2162,7 @@ export function FicheEvaluationModal({
                     cursor: "pointer",
                   }}
                 >
-                  {isSaving ? "Clôture en cours..." : "✓ Confirmer mon accord & Clôturer"}
+                  {isSaving ? "Clôture en cours..." : "Donner mon accord"}
                 </button>
               </div>
             ) : activeTab === "N1" ? (
@@ -2271,7 +2353,7 @@ export function FicheEvaluationModal({
                   const id = fetchedEval?.id || resolvedFicheId;
                   if (!id) return;
                   const { exporterFicheExcel } = await import("@/lib/utils/exporterFiche");
-                  await exporterFicheExcel(id).catch((e) => console.error("[Export Excel] ", e));
+                  await exporterFicheExcel(id).then(() => toast.succes("La fiche a été téléchargée (fichier Excel).")).catch((e) => toast.depuisErreur(e, "La fiche n'a pas pu être exportée."));
                 }}
                 style={{
                   padding: "8px 14px",

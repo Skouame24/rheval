@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { caisseApi, type CircuitParametre, type EtapeCircuit, type Habilitation, type RoleEtape } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { signalerMajCaisse, useCaisse } from "@/features/caisse/CaisseContext";
 import { Bouton, Carte, Chargement, TitrePage } from "@/features/caisse/components/Elements";
 import { LIBELLE_ROLE, LIBELLE_TYPE, fcfa } from "@/features/caisse/utils";
@@ -132,7 +133,13 @@ export default function ParametresCaisse() {
   };
 
   const retirer = async (h: Habilitation) => {
-    if (!window.confirm(`Retirer le rôle ${LIBELLE_ROLE[h.role]} à ${h.userNom ?? "cette personne"} ?`)) return;
+    const ok = await confirmer({
+      titre: `Retirer le rôle ${LIBELLE_ROLE[h.role]} ?`,
+      message: `${h.userNom ?? "Cette personne"} ne pourra plus agir avec ce rôle sur les dossiers de caisse.`,
+      libelleConfirmer: "Retirer le rôle",
+      ton: "danger",
+    });
+    if (!ok) return;
     try {
       await caisseApi.retirerHabilitation(h.id);
       toast.succes("Rôle retiré.");

@@ -5,6 +5,10 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // Pas de fenêtres du navigateur : toast (lib/ui/toast) et confirmer / demanderMotif (lib/ui/confirmer)
+    rules: { "no-alert": "error" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

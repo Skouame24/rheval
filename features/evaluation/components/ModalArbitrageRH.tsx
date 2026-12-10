@@ -6,6 +6,7 @@
 "use client";
 import { useState } from "react";
 import { ScaleIcon, CheckCircleIcon } from "@/components/ui/Icons";
+import { toast, messageErreur } from "@/lib/ui/toast";
 
 interface ModalArbitrageRHProps {
   isOpen: boolean;
@@ -62,10 +63,11 @@ export function ModalArbitrageRH({ isOpen, onClose, dossier, onSuccess }: ModalA
     setSubmitError(null);
     try {
       await onSuccess(dossier.id, decisionNote === "MODIFIER" ? Number(noteConclue) : undefined, pvCommentaire);
+      toast.succes("La décision d'arbitrage est enregistrée.");
       onClose();
     } catch (error) {
       console.error("[ModalArbitrageRH] Erreur enregistrement arbitrage:", error);
-      setSubmitError(error instanceof Error ? error.message : "Erreur lors de l'enregistrement de l'arbitrage.");
+      setSubmitError(messageErreur(error, "La décision d'arbitrage n'a pas pu être enregistrée."));
     } finally {
       setSubmitted(false);
     }

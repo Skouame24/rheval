@@ -7,6 +7,8 @@
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { adminApi } from "@/lib/api/admin.api";
 import { Skeleton } from "@/components/ui";
 import { ArrowPathIcon, UsersIcon } from "@/components/ui/Icons";
@@ -80,24 +82,30 @@ export default function UtilisateursAdminPage() {
         departement: "Direction Technique",
       });
       await fetchUsers();
-      alert("Utilisateur créé avec succès !");
+      toast.succes("Le compte a été créé.");
     } catch (err: any) {
       console.error("[UtilisateursAdminPage] Error creating user:", err);
-      alert("Erreur lors de la création de l'utilisateur : " + (err.message || "Erreur serveur"));
+      toast.depuisErreur(err, "Le compte n'a pas pu être créé.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDeleteUser = async (id: string, name: string) => {
-    if (!confirm(`Êtes-vous sûr de vouloir supprimer l'utilisateur ${name} ?`)) return;
-    try {
-      await adminApi.deleteUser(id);
-      await fetchUsers();
-    } catch (err: any) {
-      console.error("[UtilisateursAdminPage] Error deleting user:", err);
-      alert("Erreur lors de la suppression de l'utilisateur.");
-    }
+    await confirmer({
+      titre: `Retirer ${name} de l'annuaire du portail ?`,
+      points: [
+        "La personne n'apparaîtra plus dans les listes du portail.",
+        "Son compte Microsoft 365 n'est pas supprimé : s'il est toujours actif, elle peut réapparaître à la prochaine synchronisation.",
+      ],
+      libelleConfirmer: "Retirer de l'annuaire",
+      ton: "danger",
+      action: async () => {
+        await adminApi.deleteUser(id);
+        toast.succes(`${name} a été retiré(e) de l'annuaire.`);
+        await fetchUsers();
+      },
+    });
   };
 
   const filteredUsers = users.filter((u) => {

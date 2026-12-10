@@ -26,7 +26,8 @@ export function Toaster() {
     const recevoir = (e: Event) => {
       const t = (e as CustomEvent<ToastMessage>).detail;
       setToasts((liste) => [...liste.slice(-3), t]);
-      window.setTimeout(() => setToasts((liste) => liste.filter((x) => x.id !== t.id)), DUREE[t.genre]);
+      // Un toast avec action reste un peu plus longtemps, le temps de se raviser
+      window.setTimeout(() => setToasts((liste) => liste.filter((x) => x.id !== t.id)), t.action ? 7000 : DUREE[t.genre]);
     };
     window.addEventListener(EVENEMENT_TOAST, recevoir);
     return () => window.removeEventListener(EVENEMENT_TOAST, recevoir);
@@ -58,6 +59,18 @@ export function Toaster() {
             <div className="flex-1 min-w-0">
               <p className="text-[13px] font-bold text-slate-900">{t.titre || s.titre}</p>
               <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{t.message}</p>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    t.action?.onClick();
+                    setToasts((liste) => liste.filter((x) => x.id !== t.id));
+                  }}
+                  className="mt-1.5 text-xs font-bold text-[#C25E00] hover:underline"
+                >
+                  {t.action.libelle}
+                </button>
+              )}
             </div>
             <button
               type="button"

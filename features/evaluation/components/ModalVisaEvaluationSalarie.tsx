@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { CheckCircleIcon, ScaleIcon, CheckIcon } from "@/components/ui/Icons";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
+import { toast, messageErreur } from "@/lib/ui/toast";
 
 interface ModalVisaEvaluationSalarieProps {
   isOpen: boolean;
@@ -47,13 +48,18 @@ export function ModalVisaEvaluationSalarie({
       setErrorMessage(null);
       await evaluationsApi.submitVisaSalarie(evaluationId, {
         accord: isAccord,
-        observation: observation.trim() || (isAccord ? "Visa et accord accordés sans réserve par le salarié." : ""),
+        observation: observation.trim() || (isAccord ? "Accord donné par le collaborateur." : ""),
       });
       onSuccess();
+      toast.succes(
+        isAccord
+          ? "Votre accord est enregistré : votre évaluation est clôturée."
+          : "Votre contestation a été transmise à la DRH pour arbitrage.",
+      );
       onClose();
     } catch (err: any) {
       console.error("[ModalVisaEvaluationSalarie] Erreur visa:", err);
-      setErrorMessage(err?.message || "Une erreur est survenue lors de l'enregistrement de votre décision.");
+      setErrorMessage(messageErreur(err, "Votre décision n'a pas pu être enregistrée."));
     } finally {
       setIsSubmitting(false);
     }

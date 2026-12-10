@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { CheckCircleIcon, TargetIcon, CheckIcon } from "@/components/ui/Icons";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
+import { toast, messageErreur } from "@/lib/ui/toast";
 
 interface ModalAccordObjectifsSalarieProps {
   isOpen: boolean;
@@ -56,10 +57,11 @@ export function ModalAccordObjectifsSalarie({
         observation: observation.trim() || "Accord et prise de connaissance des objectifs confirmés par le salarié.",
       });
       onSuccess();
+      toast.succes("Votre accord sur vos objectifs est enregistré.");
       onClose();
     } catch (err: any) {
       console.error("[ModalAccordObjectifsSalarie] Erreur validation:", err);
-      setErrorMessage(err?.message || "Une erreur est survenue lors de la validation de vos objectifs.");
+      setErrorMessage(messageErreur(err, "Votre accord n'a pas pu être enregistré."));
     } finally {
       setIsSubmitting(false);
     }

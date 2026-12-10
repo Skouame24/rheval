@@ -13,15 +13,17 @@ export interface ToastMessage {
   genre: GenreToast;
   titre?: string;
   message: string;
+  /** Bouton dans le toast (ex. « Annuler » après une suppression) */
+  action?: { libelle: string; onClick: () => void };
 }
 
 export const EVENEMENT_TOAST = "agilly-toast";
 
 let compteur = 0;
 
-function emettre(genre: GenreToast, message: string, titre?: string) {
+function emettre(genre: GenreToast, message: string, titre?: string, action?: ToastMessage["action"]) {
   if (typeof window === "undefined") return;
-  const detail: ToastMessage = { id: ++compteur, genre, titre, message };
+  const detail: ToastMessage = { id: ++compteur, genre, titre, message, action };
   window.dispatchEvent(new CustomEvent<ToastMessage>(EVENEMENT_TOAST, { detail }));
 }
 
@@ -51,6 +53,9 @@ export const toast = {
   erreur: (message: string, titre?: string) => emettre("erreur", message, titre),
   attention: (message: string, titre?: string) => emettre("attention", message, titre),
   info: (message: string, titre?: string) => emettre("info", message, titre),
+  /** Succès réversible : le toast propose de défaire l'action (ex. « Annuler ») */
+  avecAction: (message: string, libelle: string, onClick: () => void, titre?: string) =>
+    emettre("succes", message, titre, { libelle, onClick }),
   /** Erreur d'un appel serveur, traduite en message lisible */
   depuisErreur: (err: unknown, defaut: string, titre?: string) => emettre("erreur", messageErreur(err, defaut), titre),
 };

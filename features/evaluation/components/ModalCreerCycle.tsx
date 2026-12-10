@@ -6,6 +6,7 @@
 "use client";
 import { useState } from "react";
 import { rhApi } from "@/lib/api/rh.api";
+import { toast, messageErreur } from "@/lib/ui/toast";
 import { RocketIcon, AlertTriangleIcon } from "@/components/ui/Icons";
 
 interface ModalCreerCycleProps {
@@ -45,13 +46,10 @@ export function ModalCreerCycle({ isOpen, onClose, onSuccess }: ModalCreerCycleP
         dateFinEval,
       });
       onSuccess(result);
+      toast.succes(`La campagne « ${libelle} » est créée.`);
       onClose();
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        "Erreur lors de la création du cycle.";
-      setErrorMsg(msg);
+      setErrorMsg(err?.response?.data?.message || messageErreur(err, "La campagne n'a pas pu être créée."));
     } finally {
       setIsSubmitting(false);
     }

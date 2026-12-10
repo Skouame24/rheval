@@ -8,6 +8,8 @@
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { adminApi, type AuditLog } from "@/lib/api/admin.api";
 import { Skeleton } from "@/components/ui";
 import { ArrowPathIcon, UsersIcon, CheckCircleIcon } from "@/components/ui/Icons";
@@ -88,24 +90,30 @@ export default function AdminDashboardPage() {
         departement: "Direction Technique",
       });
       await loadData();
-      alert("Utilisateur créé avec succès !");
+      toast.succes("Le compte a été créé.");
     } catch (err: any) {
       console.error("[AdminDashboardPage] Error creating user:", err);
-      alert("Erreur lors de la création de l'utilisateur : " + (err.message || "Erreur serveur"));
+      toast.depuisErreur(err, "Le compte n'a pas pu être créé.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDeleteUser = async (id: string, name: string) => {
-    if (!confirm(`Êtes-vous sûr de vouloir supprimer l'utilisateur ${name} ?`)) return;
-    try {
-      await adminApi.deleteUser(id);
-      await loadData();
-    } catch (err: any) {
-      console.error("[AdminDashboardPage] Error deleting user:", err);
-      alert("Erreur lors de la suppression de l'utilisateur.");
-    }
+    await confirmer({
+      titre: `Retirer ${name} de l'annuaire du portail ?`,
+      points: [
+        "La personne n'apparaîtra plus dans les listes du portail.",
+        "Son compte Microsoft 365 n'est pas supprimé : s'il est toujours actif, elle peut réapparaître à la prochaine synchronisation.",
+      ],
+      libelleConfirmer: "Retirer de l'annuaire",
+      ton: "danger",
+      action: async () => {
+        await adminApi.deleteUser(id);
+        toast.succes(`${name} a été retiré(e) de l'annuaire.`);
+        await loadData();
+      },
+    });
   };
 
   const filteredUsers = users.filter((u) => {
@@ -498,26 +506,23 @@ export default function AdminDashboardPage() {
                 ✉️ Configuration des Notifications Email (SMTP)
               </h3>
               
-              <div className="flex flex-col gap-3 text-xs">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Serveur SMTP Externe</label>
-                  <input type="text" defaultValue="smtp.agilly.com" className="w-full h-9 px-3 border border-slate-300 rounded-none font-semibold" />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Port SMTP</label>
-                  <input type="text" defaultValue="587 (TLS)" className="w-full h-9 px-3 border border-slate-300 rounded-none font-semibold" />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Expéditeur Automatique</label>
-                  <input type="text" defaultValue="rheval-notifications@agilly.com" className="w-full h-9 px-3 border border-slate-300 rounded-none font-semibold" />
-                </div>
-              </div>
-
+              <p className="text-xs text-slate-600 leading-relaxed m-0">
+                Les e-mails du portail (relances, notifications) partent par le serveur d'envoi configuré côté serveur.
+                Utilisez le test ci-dessous pour vérifier qu'il fonctionne.
+              </p>
               <button
-                onClick={() => alert("Paramètres SMTP enregistrés avec succès ! Test de connexion réussi.")}
+                onClick={async () => {
+                  try {
+                    const r = await adminApi.verifierSmtp();
+                    if (r.ok) toast.succes(r.message, "Envoi d'e-mails");
+                    else toast.erreur(r.message, "Envoi d'e-mails indisponible");
+                  } catch (err) {
+                    toast.depuisErreur(err, "La connexion SMTP n'a pas pu être vérifiée.");
+                  }
+                }}
                 className="mt-2 py-2 px-4 bg-[#F0822A] text-white font-extrabold text-xs rounded-none cursor-pointer"
               >
-                Enregistrer Configuration SMTP
+                Tester la connexion SMTP
               </button>
             </div>
 
@@ -532,10 +537,17 @@ export default function AdminDashboardPage() {
 
               <div className="flex flex-col gap-3 mt-2">
                 <button
-                  onClick={() => alert("Statut de la base Neon PostgreSQL : CONNECTÉE & OPÉRATIONNELLE.")}
+                  onClick={async () => {
+                    try {
+                      await adminApi.verifierServeur();
+                      toast.succes(`Le serveur répond (vérifié à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}).`, "Serveur");
+                    } catch (err) {
+                      toast.depuisErreur(err, "Le serveur ne répond pas.");
+                    }
+                  }}
                   className="py-2.5 px-4 bg-slate-900 text-white font-extrabold text-xs rounded-none cursor-pointer flex items-center justify-center gap-2"
                 >
-                  Vérifier Santé Base de Données
+                  Vérifier que le serveur répond
                 </button>
               </div>
             </div>

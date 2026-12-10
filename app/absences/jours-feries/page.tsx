@@ -9,6 +9,7 @@
 "use client";
 
 import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { useCallback, useEffect, useState } from "react";
 import { joursFeriesApi, type JourFerieApi } from "@/lib/api/joursFeries.api";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
@@ -79,7 +80,15 @@ export default function JoursFeriesPage() {
   };
 
   const supprimer = async (j: JourFerieApi) => {
-    if (!j.id || !confirm(`Supprimer « ${j.libelle} » du ${dateLongue(j.date)} ?`)) return;
+    if (!j.id) return;
+    const ok = await confirmer({
+      titre: `Supprimer « ${j.libelle} » ?`,
+      message: `Jour férié du ${dateLongue(j.date)}.`,
+      points: ["Ce jour sera de nouveau compté comme jour ouvré dans le calcul des congés et des missions."],
+      libelleConfirmer: "Supprimer le jour férié",
+      ton: "danger",
+    });
+    if (!ok) return;
     try {
       await joursFeriesApi.supprimer(j.id);
       await apresModification(`${j.libelle} supprimé.`);

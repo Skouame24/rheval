@@ -9,6 +9,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { ModalCreerCycle } from "@/features/evaluation/components/ModalCreerCycle";
 import { RocketIcon, CalendarIcon, CheckCircleIcon, UsersIcon, ArrowPathIcon } from "@/components/ui/Icons";
 import { rhApi } from "@/lib/api/rh.api";
+import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 
 interface CycleItem {
   id: string;
@@ -39,10 +41,10 @@ export default function CyclesRhPage() {
             id: c.id,
             annee: String(c.annee),
             libelle: c.libelle,
-            debut: c.dateDebut ? new Date(c.dateDebut).toLocaleDateString("fr-FR") : (c.dateOuverture ? new Date(c.dateOuverture).toLocaleDateString("fr-FR") : "01/01/2026"),
-            fin: c.dateFin ? new Date(c.dateFin).toLocaleDateString("fr-FR") : (c.dateFermeture ? new Date(c.dateFermeture).toLocaleDateString("fr-FR") : "31/12/2026"),
+            debut: c.dateDebut ? new Date(c.dateDebut).toLocaleDateString("fr-FR") : (c.dateOuverture ? new Date(c.dateOuverture).toLocaleDateString("fr-FR") : "—"),
+            fin: c.dateFin ? new Date(c.dateFin).toLocaleDateString("fr-FR") : (c.dateFermeture ? new Date(c.dateFermeture).toLocaleDateString("fr-FR") : "—"),
             statut: isActif ? "En cours" : "Clôturé",
-            participants: totalFiches > 0 ? totalFiches : 2,
+            participants: totalFiches,
             cloturees: cloturees,
           };
         });
@@ -53,6 +55,7 @@ export default function CyclesRhPage() {
     } catch (err) {
       console.error("[CyclesRhPage] Erreur récupération cycles:", err);
       setCycles([]);
+      toast.depuisErreur(err, "Les campagnes n'ont pas pu être chargées.");
     } finally {
       setIsLoading(false);
     }
@@ -63,14 +66,30 @@ export default function CyclesRhPage() {
   }, []);
 
   const handleCloturerCycle = async (id: string) => {
-    if (!confirm("Voulez-vous vraiment clôturer cette campagne d'évaluation ?")) return;
-    try {
-      await rhApi.cloturerCycle(id);
-      await fetchCycles();
-    } catch (err) {
-      console.error("[CyclesRhPage] Erreur clôture cycle:", err);
-      alert("Erreur lors de la clôture du cycle.");
-    }
+    const cycle = cycles.find((c) => c.id === id);
+    if (!cycle) return;
+    const nonTerminees = Math.max(0, cycle.participants - cycle.cloturees);
+    const ok = await confirmer({
+      titre: `Clôturer la campagne « ${cycle.libelle} » ?`,
+      message: "La campagne ne sera plus active. Vous pourrez ensuite en ouvrir une nouvelle.",
+      points: [
+        `${cycle.cloturees} fiche${cycle.cloturees > 1 ? "s" : ""} terminée${cycle.cloturees > 1 ? "s" : ""} sur ${cycle.participants}.`,
+        nonTerminees > 0
+          ? `${nonTerminees} fiche${nonTerminees > 1 ? "s ne sont pas terminées : elles restent" : " n'est pas terminée : elle reste"} dans leur état actuel.`
+          : "Toutes les fiches sont terminées.",
+        "Une campagne clôturée ne peut pas être rouverte depuis l'application.",
+      ],
+      libelleConfirmer: "Clôturer la campagne",
+      ton: "danger",
+      attestation:
+        nonTerminees > 0
+          ? `Je confirme la clôture malgré ${nonTerminees} fiche${nonTerminees > 1 ? "s" : ""} non terminée${nonTerminees > 1 ? "s" : ""}.`
+          : "Je confirme la clôture de cette campagne.",
+      action: () => rhApi.cloturerCycle(id),
+    });
+    if (!ok) return;
+    toast.succes(`La campagne « ${cycle.libelle} » est clôturée.`);
+    await fetchCycles();
   };
 
   const cycleEnCours = cycles.find((c) => c.statut === "En cours");
@@ -83,23 +102,8 @@ export default function CyclesRhPage() {
         <ModalCreerCycle
           isOpen={isNewCycleOpen}
           onClose={() => setIsNewCycleOpen(false)}
-          onSuccess={async (cycleData: any) => {
-            try {
-              await rhApi.creerCycle({
-                annee: Number(cycleData.annee),
-                libelle: cycleData.libelle,
-                dateDebut: cycleData.dateDebut,
-                dateFin: cycleData.dateFin,
-                dateDebutFixation: cycleData.dateDebutFixation,
-                dateFinFixation: cycleData.dateFinFixation,
-                dateDebutEval: cycleData.dateDebutEval,
-                dateFinEval: cycleData.dateFinEval,
-              });
-              await fetchCycles();
-            } catch (err) {
-              console.error("[CyclesRhPage] Erreur création cycle:", err);
-            }
-            setIsNewCycleOpen(false);
+          onSuccess={async () => {
+            await fetchCycles();
           }}
         />
 

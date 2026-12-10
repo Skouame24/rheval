@@ -3,6 +3,7 @@
 // ============================================================
 
 "use client";
+import { toast } from "@/lib/ui/toast";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardHeader, Button, ObjectifsPageSkeleton } from "@/components/ui";
 import { TargetIcon, ClockIcon, DownloadIcon, FileSpreadsheetIcon } from "@/components/ui/Icons";
@@ -16,7 +17,7 @@ export function ObjectifsSalariePage() {
 
   const handleExportExcel = () => {
     if (!evaluation?.id) return;
-    exporterFicheExcel(evaluation.id).catch((e) => console.error("[Export Excel] ", e));
+    exporterFicheExcel(evaluation.id).then(() => toast.succes("La fiche a été téléchargée (fichier Excel).")).catch((e) => toast.depuisErreur(e, "La fiche n'a pas pu être exportée."));
   };
 
   if (isLoading) {

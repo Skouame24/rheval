@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { NextAuthProvider } from "@/components/providers/NextAuthProvider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from "@/components/ui/Toaster";
+import { Confirmateur } from "@/components/ui/Confirmateur";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             {children}
             <Toaster />
+            <Confirmateur />
           </AuthProvider>
         </NextAuthProvider>
       </body>

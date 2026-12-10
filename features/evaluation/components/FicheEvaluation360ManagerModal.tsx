@@ -7,7 +7,7 @@
 import { useState, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { export360ToExcel } from "@/lib/utils/exportExcel360";
-import { FileSpreadsheetIcon, CheckCircleIcon } from "@/components/ui/Icons";
+import { FileSpreadsheetIcon } from "@/components/ui/Icons";
 
 interface FicheEvaluation360ManagerModalProps {
   isOpen: boolean;
@@ -569,18 +569,8 @@ export function FicheEvaluation360ManagerModal({
             >
               Fermer
             </button>
-            {!readOnly && (
-              <button
-                onClick={() => {
-                  alert("Évaluation 360° Manager enregistrée avec succès !");
-                  onClose();
-                }}
-                className="px-5 py-2 border-none bg-[#F0822A] hover:bg-[#d97220] text-white font-black text-xs rounded-none transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-sm"
-              >
-                <CheckCircleIcon size={14} />
-                <span>Enregistrer la Fiche 360°</span>
-              </button>
-            )}
+            {/* Pas de bouton « Enregistrer » : aucun enregistrement serveur n'existe encore pour la grille 360°.
+                Un faux message de succès ferait croire que la saisie est conservée. */}
           </div>
         </div>
 

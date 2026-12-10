@@ -4,6 +4,7 @@
 // ============================================================
 
 "use client";
+import { toast } from "@/lib/ui/toast";
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -291,7 +292,7 @@ export default function RhEvaluationsPage() {
                     </button>
                     {(item.statut === "VALIDE" || item.statut === "CLOTURE" || item.statut === "CLOTUREE") && (
                       <button
-                        onClick={() => exporterFicheExcel(item.id).catch((e) => console.error("[Export Excel] ", e))}
+                        onClick={() => exporterFicheExcel(item.id).then(() => toast.succes("La fiche a été téléchargée (fichier Excel).")).catch((e) => toast.depuisErreur(e, "La fiche n'a pas pu être exportée."))}
                         title="Télécharger la fiche Excel officielle"
                         style={{
                           padding: "10px 14px",

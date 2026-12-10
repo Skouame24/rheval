@@ -12,6 +12,8 @@ import { objectivesApi } from "@/lib/api/objectives.api";
 import { cyclesApi } from "@/lib/api/cycles.api";
 import { ScaleIcon, TrashIcon, TargetIcon, CheckCircleIcon, AlertTriangleIcon } from "@/components/ui/Icons";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
+import { toast, messageErreur } from "@/lib/ui/toast";
+import { demanderMotif } from "@/lib/ui/confirmer";
 import type { Cycle, StatutEvaluation } from "@/types";
 
 interface ModalDefinirObjectifsProps {
@@ -268,6 +270,7 @@ export function ModalDefinirObjectifs({
       setSuccessMessage(
         `✓ Les ${objectifsState.length} objectifs ont été fixés avec succès et transmis à la Direction RH pour validation !`
       );
+      toast.succes(`${objectifsState.length} objectifs transmis à la DRH pour validation.`);
 
       if (onSaved) {
         onSaved();
@@ -287,9 +290,25 @@ export function ModalDefinirObjectifs({
   const handleValidateRh = async (decision: 'APPROUVE' | 'REJETE') => {
     const targetFicheId = evaluationId || salariedId;
     if (!targetFicheId) return;
+    let observations: string | undefined;
+    if (decision === "REJETE") {
+      // Motif obligatoire : le manager doit savoir ce qu'il doit revoir
+      const motif = await demanderMotif({
+        titre: "Demander une révision des objectifs",
+        message: "Le manager N+1 verra ce motif et devra revoir les objectifs.",
+        libelle: "Ce que le manager doit revoir",
+        placeholder: "Ex. La pondération de l'objectif 3 est trop élevée au regard de son importance.",
+        min: 10,
+        libelleConfirmer: "Demander la révision",
+        ton: "danger",
+      });
+      if (motif === null) return;
+      observations = motif;
+    }
     try {
       setIsSaving(true);
-      await evaluationsApi.validateObjectifsRh(targetFicheId, { decision });
+      await evaluationsApi.validateObjectifsRh(targetFicheId, { decision, observations });
+      toast.succes(decision === "APPROUVE" ? "Objectifs validés et transmis à l'étape suivante." : "Une révision des objectifs a été demandée au manager.");
       setSuccessMessage(
         decision === 'APPROUVE'
           ? "✓ Les objectifs ont été validés par les RH et transmis au N+2 !"
@@ -300,7 +319,7 @@ export function ModalDefinirObjectifs({
         onClose();
       }, 1200);
     } catch (err: any) {
-      setErrorMessage(err.message || "Erreur lors de la validation des objectifs par les RH.");
+      setErrorMessage(messageErreur(err, "La décision sur les objectifs n'a pas pu être enregistrée."));
     } finally {
       setIsSaving(false);
     }
@@ -309,9 +328,24 @@ export function ModalDefinirObjectifs({
   const handleValidateN2 = async (decision: 'APPROUVE' | 'REJETE') => {
     const targetFicheId = evaluationId || salariedId;
     if (!targetFicheId) return;
+    let observations: string | undefined;
+    if (decision === "REJETE") {
+      const motif = await demanderMotif({
+        titre: "Renvoyer les objectifs au manager",
+        message: "Le manager verra ce motif et devra corriger les objectifs avant de vous les renvoyer.",
+        libelle: "Ce que le manager doit revoir",
+        placeholder: "Ex. L'objectif 2 n'est pas mesurable : précisez l'indicateur et la cible.",
+        min: 10,
+        libelleConfirmer: "Renvoyer au manager",
+        ton: "danger",
+      });
+      if (motif === null) return;
+      observations = motif;
+    }
     try {
       setIsSaving(true);
-      await evaluationsApi.validateObjectifsN2(targetFicheId, { decision });
+      await evaluationsApi.validateObjectifsN2(targetFicheId, { decision, observations });
+      toast.succes(decision === "APPROUVE" ? "Objectifs validés : le collaborateur peut les consulter." : "Les objectifs ont été renvoyés au manager avec votre motif.");
       setSuccessMessage(
         decision === 'APPROUVE'
           ? "✓ Les objectifs ont été validés par la Direction ! Le collaborateur peut à présent les consulter et les confirmer dans son espace."
@@ -322,7 +356,7 @@ export function ModalDefinirObjectifs({
         onClose();
       }, 1200);
     } catch (err: any) {
-      setErrorMessage(err.message || "Erreur lors de la validation des objectifs.");
+      setErrorMessage(messageErreur(err, "La décision sur les objectifs n'a pas pu être enregistrée."));
     } finally {
       setIsSaving(false);
     }

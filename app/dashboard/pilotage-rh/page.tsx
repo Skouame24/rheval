@@ -21,6 +21,8 @@ import {
   ClockIcon,
 } from "@/components/ui/Icons";
 import { evaluationsApi } from "@/lib/api/evaluations.api";
+import { toast } from "@/lib/ui/toast";
+import { confirmer } from "@/lib/ui/confirmer";
 import { rhApi, type RhDashboardStats } from "@/lib/api/rh.api";
 import { cyclesApi } from "@/lib/api/cycles.api";
 import { exporterFicheExcel } from "@/lib/utils/exporterFiche";
@@ -67,24 +69,47 @@ export default function RhDashboardPage() {
   }, []);
 
   const handleTriggerRelances = async () => {
-    if (
-      !confirm(
-        "Voulez-vous déclencher immédiatement une vague de relances automatiques (In-App + E-mails) pour tous les dossiers en attente depuis au moins 5 jours ?"
-      )
-    ) {
+    let resultat: Awaited<ReturnType<typeof evaluationsApi.triggerRelances>> | null = null;
+    const ok = await confirmer({
+      titre: "Envoyer les relances maintenant ?",
+      message: "Une relance part vers chaque personne qui doit agir sur un dossier en attente depuis au moins 5 jours.",
+      points: [
+        "Chaque personne concernée reçoit une notification dans le portail et un e-mail.",
+        "Les relances automatiques continuent ensuite chaque matin à 08h30.",
+      ],
+      libelleConfirmer: "Envoyer les relances",
+      action: async () => {
+        setIsTriggeringRelance(true);
+        try {
+          resultat = await evaluationsApi.triggerRelances(5);
+        } finally {
+          setIsTriggeringRelance(false);
+        }
+      },
+    });
+    if (!ok || !resultat) return;
+    const r = resultat as { relancesEnvoyees?: number; details?: unknown[] };
+    const dossiersTraites = r.details?.length || 0;
+    toast.succes(
+      r.relancesEnvoyees
+        ? `${r.relancesEnvoyees} relance${r.relancesEnvoyees > 1 ? "s" : ""} envoyée${r.relancesEnvoyees > 1 ? "s" : ""} pour ${dossiersTraites} dossier${dossiersTraites > 1 ? "s" : ""} en attente.`
+        : "Aucun dossier n'attend depuis plus de 5 jours : aucune relance n'était nécessaire.",
+      "Relances",
+    );
+    await loadData();
+  };
+
+  /** Export Excel du point de campagne : échec et absence de données signalés */
+  const exporterPointCampagne = async () => {
+    if (dossiers.length === 0) {
+      toast.info("Aucune fiche d'évaluation à exporter pour le moment.");
       return;
     }
-    setIsTriggeringRelance(true);
     try {
-      const res = await evaluationsApi.triggerRelances(5);
-      alert(
-        `✅ Relances envoyées avec succès !\n\n• ${res.relancesEnvoyees} notification(s) & e-mail(s) Brevo transmis.\n• ${res.details?.length || 0} dossier(s) en attente traités.\n\nLe cron quotidien continuera automatiquement chaque matin à 08h30.`
-      );
-      await loadData();
-    } catch (err: any) {
-      alert("Erreur lors du déclenchement des relances : " + (err?.message || "Erreur serveur"));
-    } finally {
-      setIsTriggeringRelance(false);
+      await exportPointCampagneRHToExcel(dossiers, activeCycle, stats);
+      toast.succes("Le point de campagne a été téléchargé (fichier Excel).");
+    } catch (err) {
+      toast.depuisErreur(err, "L'export Excel n'a pas pu être généré.");
     }
   };
 
@@ -140,8 +165,7 @@ export default function RhDashboardPage() {
         });
       } catch (err: any) {
         console.error("[RhDashboardPage] Erreur arbitrage:", err);
-        alert(err?.message || "Erreur lors de l'enregistrement de l'arbitrage");
-        throw err;
+        throw err; // affiché dans la fenêtre d'arbitrage
       }
     }
     setArbitrageModalItem(null);
@@ -261,13 +285,7 @@ export default function RhDashboardPage() {
             </button>
 
             <button
-              onClick={() => {
-                if (dossiers.length > 0) {
-                  exportPointCampagneRHToExcel(dossiers, activeCycle, stats);
-                } else {
-                  alert("Aucun dossier d'évaluation disponible pour l'export.");
-                }
-              }}
+              onClick={exporterPointCampagne}
               title="Exporter le point global complet de la campagne d'évaluation sous format Excel (.xlsx)"
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all flex items-center gap-2 cursor-pointer shadow-sm"
             >
@@ -448,13 +466,7 @@ export default function RhDashboardPage() {
 
               <div className="pt-4 border-t border-slate-800">
                 <button
-                  onClick={() => {
-                    if (dossiers.length > 0) {
-                      exportPointCampagneRHToExcel(dossiers, activeCycle, stats);
-                    } else {
-                      alert("Aucune fiche d'évaluation disponible pour l'export.");
-                    }
-                  }}
+                  onClick={exporterPointCampagne}
                   className="w-full py-2.5 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   title="Télécharger le rapport de point global complet de la campagne pour la DRH"
                 >
@@ -490,13 +502,7 @@ export default function RhDashboardPage() {
               />
 
               <button
-                onClick={() => {
-                  if (dossiers.length > 0) {
-                    exportPointCampagneRHToExcel(dossiers, activeCycle, stats);
-                  } else {
-                    alert("Aucun dossier d'évaluation disponible pour l'export.");
-                  }
-                }}
+                onClick={exporterPointCampagne}
                 className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
                 title="Exporter l'état d'avancement et les notes sous forme de point Excel"
               >
@@ -647,7 +653,7 @@ export default function RhDashboardPage() {
 
                       {(item.statut === "VALIDE" || item.statut === "CLOTURE" || item.statut === "CLOTUREE") && (
                         <button
-                          onClick={() => exporterFicheExcel(item.id).catch((e) => console.error("[Export Excel] ", e))}
+                          onClick={() => exporterFicheExcel(item.id).then(() => toast.succes("La fiche a été téléchargée (fichier Excel).")).catch((e) => toast.depuisErreur(e, "La fiche n'a pas pu être exportée."))}
                           className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           title="Exporter au format Excel officiel Agilly"
                         >

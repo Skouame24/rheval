@@ -7,6 +7,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { confirmer } from "@/lib/ui/confirmer";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ROUTES_UNIVERS, universDepuisChemin } from "@/features/absences/utils/univers";
@@ -114,9 +115,17 @@ export default function WorkflowsConfigPage() {
 
   // Réinitialisation globale aux circuits nominaux
   const handleResetDefaults = async () => {
-    if (!confirm("Voulez-vous restaurer la configuration nominale par défaut pour tous les types ?")) {
-      return;
-    }
+    const ok = await confirmer({
+      titre: "Restaurer les circuits par défaut ?",
+      message: `Tous les types de demande (${types.length}) reviennent au circuit complet.`,
+      points: [
+        "Avis du supérieur, contrôle DRH et accord de la Direction générale pour chaque type.",
+        "Vos réglages actuels (étapes retirées, seuils) seront remplacés.",
+      ],
+      libelleConfirmer: "Restaurer les circuits",
+      ton: "danger",
+    });
+    if (!ok) return;
     try {
       setLoading(true);
       for (const t of types) {
