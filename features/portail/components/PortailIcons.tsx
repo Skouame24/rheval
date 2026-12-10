@@ -87,5 +87,7 @@ export function AppIcon({ icon, size = 22, className }: P & { icon: AppIconKey }
       return <Svg size={size} className={className}><path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c3 3 9 3 12 0v-5" /></Svg>;
     case "caisse":
       return <Svg size={size} className={className}><rect x="2" y="6" width="20" height="13" /><circle cx="12" cy="12.5" r="2.5" /><path d="M6 12.5h.01M18 12.5h.01" /></Svg>;
+    case "achats":
+      return <Svg size={size} className={className}><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M2 3h3l2.7 12.4a1.5 1.5 0 0 0 1.5 1.1h8.6a1.5 1.5 0 0 0 1.5-1.1L21 7H6.2" /></Svg>;
   }
 }

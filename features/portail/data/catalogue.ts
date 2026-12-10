@@ -6,7 +6,7 @@
 
 export type DepartementCode = "RH" | "FINANCE" | "OPERATIONS";
 
-export type AppIconKey = "performance" | "absences" | "missions" | "competences" | "caisse";
+export type AppIconKey = "performance" | "absences" | "missions" | "competences" | "caisse" | "achats";
 
 export interface PortailApp {
   id: string;
@@ -52,6 +52,8 @@ export const DEPARTEMENTS: Departement[] = [
 const ABSENCES_ACTIVES = process.env.NEXT_PUBLIC_ACTIVER_ABSENCES === "true";
 /** Pièces de caisse : même principe (NEXT_PUBLIC_ACTIVER_CAISSE=true là où l'application est ouverte) */
 const CAISSE_ACTIVE = process.env.NEXT_PUBLIC_ACTIVER_CAISSE === "true";
+/** Demandes d'achat : même principe (NEXT_PUBLIC_ACTIVER_ACHATS=true là où l'application est ouverte) */
+const ACHATS_ACTIVE = process.env.NEXT_PUBLIC_ACTIVER_ACHATS === "true";
 
 export const APPLICATIONS: PortailApp[] = [
   {
@@ -89,6 +91,15 @@ export const APPLICATIONS: PortailApp[] = [
     icon: "caisse",
     href: "/caisse",
     statut: CAISSE_ACTIVE ? "DISPONIBLE" : "BIENTOT",
+  },
+  {
+    id: "achats",
+    nom: "Demandes d'achat",
+    description: "Besoins en matériel : validation, chiffrage par les Achats, budget Finance, commande et remise.",
+    departement: "FINANCE",
+    icon: "achats",
+    href: "/achats",
+    statut: ACHATS_ACTIVE ? "DISPONIBLE" : "BIENTOT",
   },
   {
     id: "missions",
