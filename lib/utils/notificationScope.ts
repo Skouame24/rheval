@@ -7,7 +7,7 @@
 
 import type { AppNotification } from "@/lib/api/notifications.api";
 
-export type ApplicationNotif = "rheval" | "absences" | "missions" | "caisse" | "portail";
+export type ApplicationNotif = "rheval" | "absences" | "missions" | "caisse" | "achats" | "portail";
 
 /** Applications affichées par la cloche RHEVAL (évaluations) */
 export const APPS_EVALUATION: ApplicationNotif[] = ["rheval"];
@@ -20,6 +20,7 @@ export function applicationDe(n: Pick<AppNotification, "lien" | "application">):
   if (lien.startsWith("/absences/missions") || lien.startsWith("/absences/interventions")) return "missions";
   if (lien.startsWith("/absences")) return "absences";
   if (lien.startsWith("/caisse")) return "caisse";
+  if (lien.startsWith("/achats")) return "achats";
   if (lien.startsWith("/portail")) return "portail";
   return "rheval";
 }

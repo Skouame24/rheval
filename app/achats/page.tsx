@@ -5,10 +5,13 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { Carte, Chargement, TitrePage } from "@/features/caisse/components/Elements";
-import { IconeAttention } from "@/features/caisse/components/Icones";
+import { IconeAFaire, IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { LIBELLE_ROLE } from "@/features/achats/libelles";
+import { CarteDemande } from "@/features/achats/components/Elements";
+import { LIBELLE_ROLE, STATUTS_CLOS } from "@/features/achats/libelles";
+import { useDemandes } from "@/features/achats/useDemandes";
 
 /** Ce que fait chaque rôle, dans les mots de la note technique */
 const MISSION_ROLE: Record<string, string> = {
@@ -22,8 +25,12 @@ const MISSION_ROLE: Record<string, string> = {
 
 export default function AccueilAchats() {
   const { profil, chargement } = useAchats();
+  const mes = useDemandes("mes", !!profil);
+  const aTraiter = useDemandes("a-traiter", !!profil);
 
   if (chargement || !profil) return <Chargement nombre={2} />;
+  const enCours = mes.demandes?.filter((d) => !STATUTS_CLOS.includes(d.statut)) ?? null;
+  const nbATraiter = aTraiter.demandes?.length ?? 0;
 
   const etapes = [
     { qui: "Vous", quoi: "Vous décrivez le besoin : article, quantité, justification. Sans prix." },
@@ -42,7 +49,45 @@ export default function AccueilAchats() {
       <TitrePage
         titre={`Bonjour ${profil.nom?.split(" ")[0] ?? ""}`.trim()}
         sousTitre="Exprimez un besoin en matériel (ordinateur, écran, téléphone, mobilier…) et suivez-le jusqu'à sa remise."
+        action={
+          <Link href="/achats/nouvelle" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-[#F0822A] hover:bg-[#D96F1D] text-white">
+            + Exprimer un besoin
+          </Link>
+        }
       />
+
+      {nbATraiter > 0 && (
+        <Link href="/achats/a-traiter" className="flex items-center gap-4 bg-white border-2 border-[#F0822A] p-4 hover:bg-orange-50">
+          <span className="w-11 h-11 shrink-0 flex items-center justify-center bg-[#F0822A] text-white">
+            <IconeAFaire />
+          </span>
+          <span className="flex-1">
+            <span className="block font-black text-slate-900">
+              {nbATraiter} demande{nbATraiter > 1 ? "s attendent" : " attend"} votre action
+            </span>
+            <span className="text-sm text-slate-600">Les plus urgentes en premier.</span>
+          </span>
+          <span className="text-sm font-bold text-[#C25E00]">Traiter</span>
+        </Link>
+      )}
+
+      {enCours === null ? (
+        <Chargement nombre={1} />
+      ) : enCours.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-black text-slate-900">Mes demandes en cours</h2>
+            <Link href="/achats/demandes" className="text-xs font-bold text-[#C25E00] hover:underline">
+              Toutes mes demandes
+            </Link>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {enCours.slice(0, 4).map((d) => (
+              <CarteDemande key={d.id} d={d} moi={profil.id} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {!profil.superieur && (
         <div className="bg-amber-50 border border-amber-200 p-4 flex gap-3 text-sm text-amber-900">

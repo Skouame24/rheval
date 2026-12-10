@@ -35,7 +35,7 @@ const MODES: { valeur: ModeEmail; libelle: string; aide: string }[] = [
   { valeur: "AUCUN", libelle: "Aucun e-mail", aide: "Uniquement dans le portail" },
 ];
 
-const APPS_REGLABLES = ["rheval", "absences", "missions", "caisse"] as const;
+const APPS_REGLABLES = ["rheval", "absences", "missions", "caisse", "achats"] as const;
 
 export function PreferencesView({ prenom, nom, libelleRole, onLogout, onOpenApp }: Props) {
   const { collaborateurs } = useAnnuaire();
