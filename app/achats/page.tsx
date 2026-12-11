@@ -93,6 +93,28 @@ function salutation(): string {
   return h >= 18 || h < 5 ? "Bonsoir" : "Bonjour";
 }
 
+/** Fait défiler un nombre de 0 à sa valeur (une fois, au chargement) */
+function useCompteur(cible: number): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const immediat = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let image = 0;
+    const debut = performance.now();
+    const pas = (t: number) => {
+      const p = immediat ? 1 : Math.min(1, (t - debut) / 700);
+      setN(Math.round(cible * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) image = requestAnimationFrame(pas);
+    };
+    image = requestAnimationFrame(pas);
+    return () => cancelAnimationFrame(image);
+  }, [cible]);
+  return n;
+}
+
+function Nombre({ valeur }: { valeur: number }) {
+  return <>{useCompteur(valeur)}</>;
+}
+
 /* ── Chiffre clé ── */
 function Chiffre({
   valeur,
@@ -116,7 +138,7 @@ function Chiffre({
       <span
         className={`block text-[30px] leading-none font-black tracking-tight ${couleur}`}
       >
-        {valeur}
+        {typeof valeur === "number" ? <Nombre valeur={valeur} /> : valeur}
       </span>
       <span className="block mt-2 text-[12px] font-semibold text-slate-500">
         {libelle}
@@ -175,13 +197,14 @@ function TableauCircuit({ demandes }: { demandes: DemandeAchat[] }) {
                     aria-hidden
                   />
                 ) : (
-                  ici.map((d) => {
+                  ici.map((d, k) => {
                     const j = joursDepuis(d.updatedAt);
                     return (
                       <Link
                         key={d.id}
                         href={`/achats/demandes/${d.id}`}
-                        className={`group block bg-white border p-2.5 hover:border-[#F0822A] hover:shadow-[0_6px_16px_-10px_rgba(15,23,42,0.35)] transition-all ${chezVous ? "border-red-200" : "border-slate-200"}`}
+                        style={{ animationDelay: `${120 + i * 70 + k * 50}ms` }}
+                        className={`group block bg-white border p-2.5 motion-safe:animate-[achats-monte_380ms_cubic-bezier(.2,.7,.3,1)_both] hover:-translate-y-0.5 hover:border-[#F0822A] hover:shadow-[0_6px_16px_-10px_rgba(15,23,42,0.35)] transition-all ${chezVous ? "border-red-200" : "border-slate-200"}`}
                       >
                         <span className="block text-[12px] font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#C25E00]">
                           {d.objet || "Sans article"}
@@ -301,7 +324,7 @@ function FluxEntreprise({ demandes }: { demandes: DemandeAchat[] }) {
             </span>
             <span className="h-2.5 bg-slate-100">
               <span
-                className="block h-full bg-[#F0822A] transition-[width] duration-700"
+                className="block h-full bg-[#F0822A] origin-left motion-safe:animate-[achats-remplit_700ms_cubic-bezier(.2,.7,.3,1)_both]"
                 style={{ width: `${(e.n / max) * 100}%` }}
               />
             </span>
@@ -514,11 +537,7 @@ export default function TableauDeBordAchats() {
               Où en sont mes demandes
             </h2>
             <p className="text-[12px] text-slate-500">
-              Chaque demande est posée sur l&apos;étape où elle se trouve
-              {profil.superieur?.nom
-                ? `. Votre responsable : ${profil.superieur.nom}`
-                : ""}
-              .
+              Chaque demande est posée sur l&apos;étape où elle se trouve.
             </p>
           </div>
           <Link
