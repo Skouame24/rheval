@@ -6,10 +6,10 @@
 "use client";
 
 import React from "react";
-import { Chargement, EtatVide, TitrePage } from "@/features/caisse/components/Elements";
-import { IconeAFaire, IconeAttention } from "@/features/caisse/components/Icones";
+import { Chargement } from "@/features/caisse/components/Elements";
+import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { CarteDemande } from "@/features/achats/components/Elements";
+import { EnTete, ListeDemandes } from "@/features/achats/components/Elements";
 import { useDemandes } from "@/features/achats/useDemandes";
 
 export default function ATraiterAchats() {
@@ -17,8 +17,8 @@ export default function ATraiterAchats() {
   const { demandes, erreur } = useDemandes("a-traiter");
 
   return (
-    <div>
-      <TitrePage titre="À traiter" sousTitre="Les demandes qui attendent votre décision ou votre action, les plus urgentes en premier." />
+    <div className="flex flex-col gap-5">
+      <EnTete titre="À traiter" sousTitre="Les demandes qui attendent votre décision ou votre action, les plus urgentes en premier." />
       {erreur ? (
         <div className="bg-white border border-red-200 p-4 flex gap-3 text-sm text-red-800">
           <IconeAttention className="shrink-0 text-red-600" />
@@ -26,14 +26,23 @@ export default function ATraiterAchats() {
         </div>
       ) : !demandes ? (
         <Chargement />
-      ) : demandes.length === 0 ? (
-        <EtatVide icone={<IconeAFaire taille={26} />} titre="Rien à traiter" texte="Vous recevez une notification dès qu'une demande attend votre action." />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {demandes.map((d) => (
-            <CarteDemande key={d.id} d={d} moi={profil?.id} montrerDemandeur />
-          ))}
-        </div>
+        <section className="bg-white border border-slate-200">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h2 className="text-[15px] font-bold text-slate-900">En attente de vous</h2>
+            <span className="text-[12px] text-slate-500">
+              {demandes.length} demande{demandes.length > 1 ? "s" : ""}
+            </span>
+          </div>
+          {demandes.length === 0 ? (
+            <div className="px-6 py-14 text-center">
+              <p className="text-sm font-bold text-slate-800">Rien à traiter pour l&apos;instant</p>
+              <p className="text-[13px] text-slate-500 mt-1">Vous recevez une notification dès qu&apos;une demande attend votre action.</p>
+            </div>
+          ) : (
+            <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur />
+          )}
+        </section>
       )}
     </div>
   );

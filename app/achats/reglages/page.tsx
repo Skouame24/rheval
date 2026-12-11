@@ -9,9 +9,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { achatsApi, type EntreeJournalAchats, type Habilitation, type PersonneAnnuaire, type ReglagesAchats, type RoleAchats } from "@/lib/api/achats.api";
 import { messageErreur, toast } from "@/lib/ui/toast";
 import { confirmer } from "@/lib/ui/confirmer";
-import { Bouton, Carte, Chargement, TitrePage } from "@/features/caisse/components/Elements";
+import { Bouton, Chargement } from "@/features/caisse/components/Elements";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { CLASSE_CHAMP, Champ, Onglets } from "@/features/achats/components/Elements";
+import { CLASSE_CHAMP, Carte, Champ, EnTete, Onglets } from "@/features/achats/components/Elements";
 import { LIBELLE_ACTION, LIBELLE_ROLE, dateFr, fcfa } from "@/features/achats/libelles";
 
 const ROLES_ATTRIBUABLES: RoleAchats[] = ["ACHATS", "FINANCE", "RH", "ADMIN_ACHATS", "AUDITEUR"];
@@ -328,8 +328,8 @@ export default function ReglagesAchatsPage() {
   const [onglet, setOnglet] = useState<"roles" | "parametrage" | "journal">("roles");
   if (!admin && !aRole("AUDITEUR")) return <p className="text-sm text-slate-600">Cet écran est réservé à l&apos;administration de l&apos;application.</p>;
   return (
-    <div>
-      <TitrePage titre="Réglages" sousTitre={admin ? "Qui fait quoi, catégories de matériel, circuit et journal." : "Consultation (lecture seule)."} />
+    <div className="flex flex-col gap-5">
+      <EnTete titre="Réglages" sousTitre={admin ? "Qui fait quoi, catégories de matériel, circuit et journal." : "Consultation (lecture seule)."} />
       <Onglets
         onglets={[
           { cle: "roles", libelle: "Rôles" },

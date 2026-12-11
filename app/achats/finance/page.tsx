@@ -7,10 +7,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { achatsApi, type LigneBudgetaire } from "@/lib/api/achats.api";
 import { messageErreur, toast } from "@/lib/ui/toast";
-import { Bouton, Carte, Chargement, EtatVide, TitrePage } from "@/features/caisse/components/Elements";
+import { Bouton, Chargement, EtatVide } from "@/features/caisse/components/Elements";
 import { IconeAttention, IconeValidation } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { CLASSE_CHAMP, CarteDemande, Champ, Onglets } from "@/features/achats/components/Elements";
+import { CLASSE_CHAMP, Carte, Champ, EnTete, ListeDemandes, Onglets } from "@/features/achats/components/Elements";
 import { fcfa, formaterSaisieMontant } from "@/features/achats/libelles";
 import { useDemandes } from "@/features/achats/useDemandes";
 
@@ -199,8 +199,8 @@ export default function FinanceAchats() {
   if (!autorise) return <p className="text-sm text-slate-600">Cet écran est réservé à la Finance.</p>;
 
   return (
-    <div>
-      <TitrePage titre="Finance" sousTitre="Valider le budget sur le prix réel et suivre la consommation des lignes budgétaires." />
+    <div className="flex flex-col gap-5">
+      <EnTete titre="Finance" sousTitre="Valider le budget sur le prix réel et suivre la consommation des lignes budgétaires." />
       <Onglets
         onglets={[
           { cle: "a-valider", libelle: "Budgets à valider", nombre: demandes?.length },
@@ -221,11 +221,9 @@ export default function FinanceAchats() {
       ) : demandes.length === 0 ? (
         <EtatVide icone={<IconeValidation taille={26} />} titre="Aucun budget à valider" texte="Les demandes chiffrées par le service Achats arrivent ici." />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {demandes.map((d) => (
-            <CarteDemande key={d.id} d={d} moi={profil?.id} montrerDemandeur />
-          ))}
-        </div>
+        <section className="bg-white border border-slate-200">
+          <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur />
+        </section>
       )}
     </div>
   );

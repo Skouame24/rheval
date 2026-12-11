@@ -1,27 +1,24 @@
 // ============================================================
 // app/achats/page.tsx — accueil de l'application Demandes d'achat
+// Salutation comme le portail, ce qui attend la personne, ses demandes
+// en cours, et le circuit qu'une demande va suivre.
 // ============================================================
 
 "use client";
 
 import React from "react";
 import Link from "next/link";
-import { Carte, Chargement, TitrePage } from "@/features/caisse/components/Elements";
-import { IconeAFaire, IconeAttention } from "@/features/caisse/components/Icones";
+import { Chargement } from "@/features/caisse/components/Elements";
+import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { CarteDemande } from "@/features/achats/components/Elements";
-import { LIBELLE_ROLE, STATUTS_CLOS } from "@/features/achats/libelles";
+import { LIEN_PRIMAIRE, LIEN_SECONDAIRE, ListeDemandes } from "@/features/achats/components/Elements";
+import { STATUTS_CLOS } from "@/features/achats/libelles";
 import { useDemandes } from "@/features/achats/useDemandes";
 
-/** Ce que fait chaque rôle, dans les mots de la note technique */
-const MISSION_ROLE: Record<string, string> = {
-  ACHATS: "Vous chiffrez les besoins validés, émettez les bons de commande, réceptionnez et remettez le matériel.",
-  FINANCE: "Vous validez le budget sur le montant réel et engagez la dépense sur une ligne budgétaire.",
-  RH: "Vous vérifiez que le besoin est conforme au poste et aux dotations prévues.",
-  DG: "Vous validez les demandes qui dépassent le seuil fixé par la direction, s'il y en a un.",
-  ADMIN_ACHATS: "Vous paramétrez les catégories, le circuit, les délais et les rôles.",
-  AUDITEUR: "Vous consultez le journal d'audit et les exports, en lecture seule.",
-};
+function salutation(): string {
+  const h = new Date().getHours();
+  return h >= 18 || h < 5 ? "Bonsoir" : "Bonjour";
+}
 
 export default function AccueilAchats() {
   const { profil, chargement } = useAchats();
@@ -30,106 +27,138 @@ export default function AccueilAchats() {
 
   if (chargement || !profil) return <Chargement nombre={2} />;
   const enCours = mes.demandes?.filter((d) => !STATUTS_CLOS.includes(d.statut)) ?? null;
-  const nbATraiter = aTraiter.demandes?.length ?? 0;
+  const aCorriger = enCours?.filter((d) => d.statut === "RETOURNEE" && d.demandeurId === profil.id).length ?? 0;
+  const urgentes = aTraiter.demandes ?? [];
+  const prenom = (profil.nom ?? "").trim().split(/\s+/)[0];
+  const aujourdhui = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-  const etapes = [
-    { qui: "Vous", quoi: "Vous décrivez le besoin : article, quantité, justification. Sans prix." },
-    {
-      qui: profil.superieur ? `${profil.superieur.nom ?? "Votre responsable"} (N+1)` : "Votre N+1",
-      quoi: "Confirme que le besoin est réel.",
-    },
-    { qui: "Ressources humaines", quoi: "Vérifient que le besoin correspond au poste." },
-    { qui: "Service Achats", quoi: "Consulte les fournisseurs et saisit le prix réel avec le devis." },
-    { qui: "Finance", quoi: "Valide le budget sur ce prix et engage la dépense." },
-    { qui: "Service Achats", quoi: "Commande, réceptionne et vous remet le matériel." },
+  const resume =
+    enCours === null
+      ? "Exprimez un besoin en matériel et suivez-le jusqu'à sa remise."
+      : enCours.length === 0
+        ? "Aucune demande en cours. Un besoin en matériel ? Décrivez-le, sans prix : le service Achats s'en charge."
+        : `${enCours.length} demande${enCours.length > 1 ? "s" : ""} en cours${aCorriger ? `, dont ${aCorriger} à corriger` : ""}.`;
+
+  const circuit = [
+    { qui: "Vous", quoi: "Décrivez le besoin, sans prix" },
+    { qui: profil.superieur?.nom ?? "Votre N+1", quoi: "Confirme le besoin" },
+    { qui: "Ressources humaines", quoi: "Selon le matériel" },
+    { qui: "Service Achats", quoi: "Trouve le prix, avec devis" },
+    { qui: "Finance", quoi: "Valide le budget" },
+    { qui: "Service Achats", quoi: "Commande et vous remet le matériel" },
   ];
 
   return (
-    <div className="flex flex-col gap-5">
-      <TitrePage
-        titre={`Bonjour ${profil.nom?.split(" ")[0] ?? ""}`.trim()}
-        sousTitre="Exprimez un besoin en matériel (ordinateur, écran, téléphone, mobilier…) et suivez-le jusqu'à sa remise."
-        action={
-          <Link href="/achats/nouvelle" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-[#F0822A] hover:bg-[#D96F1D] text-white">
-            + Exprimer un besoin
+    <div className="flex flex-col gap-6">
+      {/* Salutation */}
+      <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between pt-1 sm:pt-3 animate-fade-in">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-slate-400 first-letter:uppercase">{aujourdhui}</p>
+          <h1 className="mt-1 text-[28px] sm:text-[36px] leading-tight font-black tracking-tight text-slate-900 truncate">
+            {salutation()} {prenom}
+            <span className="text-[#F0822A]">.</span>
+          </h1>
+          <p className="mt-1.5 text-sm sm:text-[15px] text-slate-600 max-w-xl">{resume}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+          <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} h-11 px-5`}>
+            Exprimer un besoin
           </Link>
-        }
-      />
+          <Link href="/achats/demandes" className={`${LIEN_SECONDAIRE} h-11 px-5`}>
+            Mes demandes
+          </Link>
+        </div>
+      </section>
 
-      {nbATraiter > 0 && (
-        <Link href="/achats/a-traiter" className="flex items-center gap-4 bg-white border-2 border-[#F0822A] p-4 hover:bg-orange-50">
-          <span className="w-11 h-11 shrink-0 flex items-center justify-center bg-[#F0822A] text-white">
-            <IconeAFaire />
-          </span>
-          <span className="flex-1">
-            <span className="block font-black text-slate-900">
-              {nbATraiter} demande{nbATraiter > 1 ? "s attendent" : " attend"} votre action
-            </span>
-            <span className="text-sm text-slate-600">Les plus urgentes en premier.</span>
-          </span>
-          <span className="text-sm font-bold text-[#C25E00]">Traiter</span>
-        </Link>
-      )}
-
-      {enCours === null ? (
-        <Chargement nombre={1} />
-      ) : enCours.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-black text-slate-900">Mes demandes en cours</h2>
-            <Link href="/achats/demandes" className="text-xs font-bold text-[#C25E00] hover:underline">
-              Toutes mes demandes
+      {/* Ce qui attend la personne connectée */}
+      {urgentes.length > 0 && (
+        <section className="bg-slate-900 text-white">
+          <div className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
+            <div className="flex items-center gap-3">
+              <span className="relative flex w-2.5 h-2.5">
+                <span className="absolute inset-0 bg-[#F0822A] motion-safe:animate-ping opacity-60" />
+                <span className="relative w-2.5 h-2.5 bg-[#F0822A]" />
+              </span>
+              <p className="text-[15px] font-bold">
+                {urgentes.length} demande{urgentes.length > 1 ? "s attendent" : " attend"} votre décision
+              </p>
+            </div>
+            <Link href="/achats/a-traiter" className="h-9 px-4 inline-flex items-center bg-[#F0822A] hover:bg-[#D96F1D] text-[13px] font-bold transition-colors">
+              Tout traiter
             </Link>
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {enCours.slice(0, 4).map((d) => (
-              <CarteDemande key={d.id} d={d} moi={profil.id} />
+          <ul className="divide-y divide-white/10">
+            {urgentes.slice(0, 3).map((d) => (
+              <li key={d.id}>
+                <Link href={`/achats/demandes/${d.id}`} className="group px-5 sm:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 hover:bg-white/5 transition-colors">
+                  <span className="font-mono text-[11px] text-slate-400 w-28 shrink-0">{d.numero}</span>
+                  <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{d.objet}</span>
+                  <span className="text-[12px] text-slate-400">{d.demandeurNom}</span>
+                  {(d.urgence === "HAUTE" || d.urgence === "CRITIQUE") && <span className="text-[11px] font-bold text-red-300">{d.urgence === "CRITIQUE" ? "Bloquante" : "Urgente"}</span>}
+                  <span className="text-[12px] font-bold text-[#F0822A] group-hover:underline">Ouvrir</span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
-      ) : null}
+      )}
 
       {!profil.superieur && (
-        <div className="bg-amber-50 border border-amber-200 p-4 flex gap-3 text-sm text-amber-900">
+        <div className="bg-amber-50 border border-amber-200 border-l-4 border-l-amber-500 p-4 flex gap-3 text-sm text-amber-900">
           <IconeAttention className="shrink-0 text-amber-600" />
           <p>
-            Aucun responsable (N+1) n&apos;est renseigné pour vous dans l&apos;annuaire. Une demande doit d&apos;abord être validée par
-            votre N+1 : prévenez les ressources humaines pour qu&apos;elles complètent l&apos;annuaire.
+            Aucun responsable (N+1) n&apos;est renseigné pour vous dans l&apos;annuaire. Une demande doit d&apos;abord être validée par votre N+1 : prévenez les
+            ressources humaines pour qu&apos;elles complètent l&apos;annuaire.
           </p>
         </div>
       )}
 
-      <Carte titre="Le parcours de vos demandes">
-        <ol className="flex flex-col gap-3">
-          {etapes.map((e, i) => (
-            <li key={i} className="flex gap-3 text-sm">
-              <span className="w-6 h-6 shrink-0 flex items-center justify-center text-[11px] font-black bg-orange-50 text-[#C25E00] border border-orange-200">
-                {i + 1}
-              </span>
-              <span>
-                <span className="font-bold text-slate-900">{e.qui}</span>
-                <span className="text-slate-600"> — {e.quoi}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="text-xs text-slate-500 mt-4">
-          À chaque étape, la demande peut vous être renvoyée pour correction, avec un motif. Vous recevez une notification à chaque changement.
-        </p>
-      </Carte>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] items-start">
+        {/* Demandes en cours */}
+        <section className="bg-white border border-slate-200">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-bold text-slate-900">Mes demandes en cours</h2>
+            <Link href="/achats/demandes" className="text-[12px] font-bold text-[#C25E00] hover:underline">
+              Tout voir
+            </Link>
+          </div>
+          {enCours === null ? (
+            <div className="p-5">
+              <Chargement nombre={2} />
+            </div>
+          ) : enCours.length === 0 ? (
+            <div className="px-6 py-12 text-center">
+              <p className="text-sm font-bold text-slate-800">Rien en cours</p>
+              <p className="text-[13px] text-slate-500 mt-1">Un ordinateur qui fatigue, un écran en plus, une chaise ? Décrivez le besoin, on s&apos;occupe du reste.</p>
+              <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} mt-4`}>
+                Exprimer un besoin
+              </Link>
+            </div>
+          ) : (
+            <ListeDemandes demandes={enCours.slice(0, 5)} moi={profil.id} />
+          )}
+        </section>
 
-      {profil.roles.length > 0 && (
-        <Carte titre="Vos responsabilités">
-          <ul className="flex flex-col gap-2 text-sm">
-            {profil.roles.map((r) => (
-              <li key={r}>
-                <span className="font-bold text-slate-900">{LIBELLE_ROLE[r] ?? r}</span>
-                <span className="text-slate-600"> — {MISSION_ROLE[r]}</span>
+        {/* Le circuit */}
+        <aside className="bg-white border border-slate-200">
+          <h2 className="px-5 py-3.5 border-b border-slate-100 text-[15px] font-bold text-slate-900">Le chemin d&apos;une demande</h2>
+          <ol className="p-5 flex flex-col">
+            {circuit.map((e, i) => (
+              <li key={i} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <span className={`w-6 h-6 shrink-0 flex items-center justify-center text-[11px] font-black ${i === 0 ? "bg-[#F0822A] text-white" : "bg-white border-2 border-slate-200 text-slate-500"}`}>{i + 1}</span>
+                  {i < circuit.length - 1 && <span aria-hidden className="w-0.5 flex-1 min-h-3 bg-slate-200" />}
+                </div>
+                <div className="pb-3.5 min-w-0">
+                  <p className="text-[13px] font-bold text-slate-900 leading-6 truncate">{e.qui}</p>
+                  <p className="text-[12px] text-slate-500">{e.quoi}</p>
+                </div>
               </li>
             ))}
-          </ul>
-        </Carte>
-      )}
+          </ol>
+          <p className="px-5 pb-5 -mt-1 text-[12px] text-slate-500">Chaque étape peut vous renvoyer la demande avec un motif. Une notification vous prévient à chaque changement.</p>
+        </aside>
+      </div>
     </div>
   );
 }

@@ -6,10 +6,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Chargement, EtatVide, TitrePage } from "@/features/caisse/components/Elements";
-import { IconeAttention, IconeDossiers } from "@/features/caisse/components/Icones";
+import { Chargement } from "@/features/caisse/components/Elements";
+import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { CarteDemande, Onglets } from "@/features/achats/components/Elements";
+import { EnTete, ListeDemandes, Onglets } from "@/features/achats/components/Elements";
 import { useDemandes } from "@/features/achats/useDemandes";
 
 type Onglet = "EN_CHIFFRAGE" | "APPROUVEE" | "COMMANDEE" | "RECEPTIONNEE";
@@ -31,8 +31,8 @@ export default function ServiceAchats() {
   const liste = demandes?.filter((d) => d.statut === onglet) ?? [];
 
   return (
-    <div>
-      <TitrePage titre="Service Achats" sousTitre="Chiffrer les besoins validés, commander, réceptionner et remettre le matériel." />
+    <div className="flex flex-col gap-5">
+      <EnTete titre="Service Achats" sousTitre="Chiffrer les besoins validés, commander, réceptionner et remettre le matériel." />
       {erreur ? (
         <div className="bg-white border border-red-200 p-4 flex gap-3 text-sm text-red-800">
           <IconeAttention className="shrink-0 text-red-600" />
@@ -41,18 +41,19 @@ export default function ServiceAchats() {
       ) : !demandes ? (
         <Chargement />
       ) : (
-        <>
-          <Onglets onglets={ONGLETS.map((o) => ({ cle: o.cle, libelle: o.libelle, nombre: demandes.filter((d) => d.statut === o.cle).length }))} actif={onglet} onChange={setOnglet} />
+        <section className="bg-white border border-slate-200">
+          <Onglets
+            encadre
+            onglets={ONGLETS.map((o) => ({ cle: o.cle, libelle: o.libelle, nombre: demandes.filter((d) => d.statut === o.cle).length }))}
+            actif={onglet}
+            onChange={setOnglet}
+          />
           {liste.length === 0 ? (
-            <EtatVide icone={<IconeDossiers taille={26} />} titre={courant.vide} />
+            <p className="px-6 py-14 text-center text-sm font-bold text-slate-700">{courant.vide}</p>
           ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {liste.map((d) => (
-                <CarteDemande key={d.id} d={d} moi={profil?.id} montrerDemandeur />
-              ))}
-            </div>
+            <ListeDemandes demandes={liste} moi={profil?.id} montrerDemandeur />
           )}
-        </>
+        </section>
       )}
     </div>
   );

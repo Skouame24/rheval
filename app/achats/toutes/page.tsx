@@ -6,11 +6,10 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Chargement, TitrePage } from "@/features/caisse/components/Elements";
+import { Chargement } from "@/features/caisse/components/Elements";
 import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { BadgeStatut } from "@/features/achats/components/Elements";
-import { CLASSE_CHAMP } from "@/features/achats/components/Elements";
+import { BadgeStatut, CLASSE_CHAMP, EnTete } from "@/features/achats/components/Elements";
 import { STATUT, dateFr, fcfa } from "@/features/achats/libelles";
 import { useDemandes } from "@/features/achats/useDemandes";
 
@@ -31,9 +30,9 @@ export default function ToutesDemandesAchat() {
   if (!autorise) return <p className="text-sm text-slate-600">Vous ne pouvez voir que vos propres demandes.</p>;
 
   return (
-    <div>
-      <TitrePage titre="Toutes les demandes" sousTitre="Vue d'ensemble des demandes envoyées, tous services confondus." />
-      <div className="flex flex-wrap gap-3 mb-4">
+    <div className="flex flex-col gap-5">
+      <EnTete titre="Toutes les demandes" sousTitre="Vue d'ensemble des demandes envoyées, tous services confondus." />
+      <div className="flex flex-wrap gap-3">
         <input className={`${CLASSE_CHAMP} max-w-xs`} placeholder="Numéro, article, personne, service…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className={`${CLASSE_CHAMP} max-w-xs`} value={statut} onChange={(e) => setStatut(e.target.value)}>
           <option value="">Tous les statuts</option>

@@ -10,7 +10,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { achatsApi, type DetailDemandeAchat } from "@/lib/api/achats.api";
 import { messageErreur } from "@/lib/ui/toast";
-import { Chargement, TitrePage } from "@/features/caisse/components/Elements";
+import { Chargement } from "@/features/caisse/components/Elements";
+import { EnTete } from "@/features/achats/components/Elements";
 import { FormulaireDemande } from "@/features/achats/components/FormulaireDemande";
 
 export default function ModifierDemandeAchat() {
@@ -44,8 +45,8 @@ export default function ModifierDemandeAchat() {
     );
   if (!d) return <Chargement forme="dossier" />;
   return (
-    <div className="max-w-3xl">
-      <TitrePage
+    <div className="flex flex-col gap-5">
+      <EnTete
         titre={d.statut === "RETOURNEE" ? `Corriger la demande ${d.numero ?? ""}` : "Modifier le brouillon"}
         sousTitre={d.statut === "RETOURNEE" ? "Tenez compte du motif, puis renvoyez : le circuit reprend depuis votre N+1." : undefined}
       />

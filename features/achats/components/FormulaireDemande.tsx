@@ -13,11 +13,11 @@ import { useRouter } from "next/navigation";
 import { achatsApi, type CategorieArticle, type DetailDemandeAchat, type PersonneAnnuaire, type Urgence } from "@/lib/api/achats.api";
 import { toast } from "@/lib/ui/toast";
 import { confirmer } from "@/lib/ui/confirmer";
-import { Bouton, Carte, Chargement } from "@/features/caisse/components/Elements";
+import { Bouton, Chargement } from "@/features/caisse/components/Elements";
 import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "../AchatsContext";
 import { URGENCES, aujourdhuiIso } from "../libelles";
-import { CLASSE_CHAMP, Champ } from "./Elements";
+import { CLASSE_CHAMP, Champ, IconeCategorie } from "./Elements";
 
 interface Ligne {
   cle: number;
@@ -163,117 +163,197 @@ export function FormulaireDemande({ existante }: { existante?: DetailDemandeAcha
   }
 
   const correction = existante?.statut === "RETOURNEE";
+  const n1 = profil.superieur?.nom ?? "Votre N+1";
+  const nbArticles = lignes.reduce((t, l) => t + (Number(l.quantite) || 0), 0);
+  const parcours = [n1, ...(rhRequise ? ["Ressources humaines"] : []), "Service Achats (prix)", "Finance (budget)", "Service Achats (commande)"];
+  const libelleEnvoyer = `${correction ? "Renvoyer" : "Envoyer"} à ${profil.superieur?.nom ?? "mon N+1"}`;
+  const peuDeCategories = categories.length <= 6;
+
+  const boutons = (
+    <>
+      <Bouton type="submit" chargement={envoi === "envoyer"} disabled={!!envoi} className="w-full h-11">
+        {libelleEnvoyer}
+      </Bouton>
+      <Bouton type="button" variante="secondaire" chargement={envoi === "brouillon"} disabled={!!envoi} onClick={() => void brouillon()} className="w-full h-11">
+        Enregistrer le brouillon
+      </Bouton>
+    </>
+  );
 
   return (
     <form
-      className="flex flex-col gap-5"
+      className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] items-start"
       onSubmit={(e) => {
         e.preventDefault();
         void envoyer();
       }}
     >
-      {correction && existante?.motifEnCours && (
-        <div className="bg-amber-50 border border-amber-300 p-4 text-sm text-amber-900">
-          <p className="font-bold">Renvoyée par {existante.motifEnCours.par ?? "le valideur"} : à corriger</p>
-          <p className="mt-1 whitespace-pre-line">« {existante.motifEnCours.motif} »</p>
-        </div>
-      )}
+      <div className="flex flex-col gap-5 min-w-0">
+        {correction && existante?.motifEnCours && (
+          <div className="bg-amber-50 border border-amber-200 border-l-4 border-l-amber-500 p-4 text-sm text-amber-900">
+            <p className="font-bold">Renvoyée par {existante.motifEnCours.par ?? "le valideur"} : à corriger</p>
+            <p className="mt-1 whitespace-pre-line">« {existante.motifEnCours.motif} »</p>
+          </div>
+        )}
 
-      <Carte titre="Ce dont vous avez besoin">
-        <div className="flex flex-col gap-4">
-          {lignes.map((l, i) => (
-            <fieldset key={l.cle} className="border border-slate-200 p-4 flex flex-col gap-3">
-              <legend className="px-1 text-xs font-bold text-slate-500">Article {i + 1}</legend>
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-                <Champ libelle="Catégorie" requis>
-                  <select className={CLASSE_CHAMP} value={l.categorieId} onChange={(e) => maj(l.cle, { categorieId: e.target.value })}>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.libelle}
-                      </option>
-                    ))}
-                  </select>
-                </Champ>
-                <Champ libelle="Article" requis>
-                  <input className={CLASSE_CHAMP} value={l.designation} maxLength={200} placeholder="Ex. ordinateur portable" onChange={(e) => maj(l.cle, { designation: e.target.value })} />
-                </Champ>
-                <Champ libelle="Quantité" requis>
-                  <input className={CLASSE_CHAMP} inputMode="numeric" value={l.quantite} onChange={(e) => maj(l.cle, { quantite: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
-                </Champ>
+        <Etape numero={1} titre="Le matériel" aide="Pas de prix à saisir : le service Achats consulte les fournisseurs et l'indique avec le devis.">
+          <div className="flex flex-col gap-4">
+            {lignes.map((l, i) => (
+              <fieldset key={l.cle} className="border border-slate-200 bg-slate-50/50">
+                <legend className="sr-only">Article {i + 1}</legend>
+                <div className="px-4 py-2.5 flex items-center justify-between border-b border-slate-200 bg-white">
+                  <span className="text-[12px] font-bold text-slate-500">Article {i + 1}</span>
+                  {lignes.length > 1 && (
+                    <button type="button" onClick={() => setLignes((ls) => ls.filter((x) => x.cle !== l.cle))} className="text-[12px] font-bold text-slate-500 hover:text-red-700">
+                      Retirer
+                    </button>
+                  )}
+                </div>
+                <div className="p-4 flex flex-col gap-4">
+                  {peuDeCategories ? (
+                    <div role="radiogroup" aria-label="Catégorie" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {categories.map((c) => {
+                        const choisi = l.categorieId === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={choisi}
+                            onClick={() => maj(l.cle, { categorieId: c.id })}
+                            className={`h-12 px-3 flex items-center gap-2.5 border text-left text-[13px] font-bold transition-colors ${
+                              choisi ? "border-[#F0822A] bg-white text-slate-900 shadow-[inset_0_0_0_1px_#F0822A]" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                            }`}
+                          >
+                            <span className={choisi ? "text-[#F0822A]" : "text-slate-400"}>
+                              <IconeCategorie code={c.code} className="w-[18px] h-[18px]" />
+                            </span>
+                            <span className="truncate">{c.libelle}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <Champ libelle="Catégorie" requis>
+                      <select className={CLASSE_CHAMP} value={l.categorieId} onChange={(e) => maj(l.cle, { categorieId: e.target.value })}>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.libelle}
+                          </option>
+                        ))}
+                      </select>
+                    </Champ>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_9rem] gap-4">
+                    <Champ libelle="Article" requis>
+                      <input className={CLASSE_CHAMP} value={l.designation} maxLength={200} placeholder="Ex. ordinateur portable 14 pouces" onChange={(e) => maj(l.cle, { designation: e.target.value })} />
+                    </Champ>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[13px] font-bold text-slate-800">
+                        Quantité<span className="text-[#C25E00]"> *</span>
+                      </span>
+                      <div className="flex h-10 border border-slate-300 bg-white focus-within:border-[#F0822A] focus-within:ring-2 focus-within:ring-orange-100">
+                        <button type="button" aria-label="Retirer un" onClick={() => maj(l.cle, { quantite: String(Math.max(1, (Number(l.quantite) || 1) - 1)) })} className="w-10 text-lg font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900">
+                          −
+                        </button>
+                        <input
+                          aria-label="Quantité"
+                          inputMode="numeric"
+                          value={l.quantite}
+                          onChange={(e) => maj(l.cle, { quantite: e.target.value.replace(/\D/g, "").slice(0, 3) })}
+                          className="w-full min-w-0 text-center text-sm font-bold text-slate-900 focus:outline-none border-x border-slate-200"
+                        />
+                        <button type="button" aria-label="Ajouter un" onClick={() => maj(l.cle, { quantite: String(Math.min(999, (Number(l.quantite) || 0) + 1)) })} className="w-10 text-lg font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900">
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <Champ libelle="Précisions" aide="Facultatif : ce qui aide le service Achats (taille d'écran, mémoire, modèle actuel…).">
+                    <textarea className={`${CLASSE_CHAMP} min-h-16`} value={l.specifications} maxLength={1000} onChange={(e) => maj(l.cle, { specifications: e.target.value })} />
+                  </Champ>
+                </div>
+              </fieldset>
+            ))}
+            {lignes.length < 20 && (
+              <button
+                type="button"
+                onClick={() => setLignes((ls) => [...ls, ligneVide(categories[0]?.id)])}
+                className="h-11 border border-dashed border-slate-300 text-[13px] font-bold text-slate-600 hover:border-[#F0822A] hover:text-[#C25E00] hover:bg-orange-50/40 transition-colors"
+              >
+                + Ajouter un autre article
+              </button>
+            )}
+          </div>
+        </Etape>
+
+        <Etape numero={2} titre="Pourquoi et pour quand">
+          <div className="flex flex-col gap-5">
+            <Champ libelle="Justification" requis aide="À quoi servira ce matériel : poste, panne, arrivée d'un collaborateur…">
+              <textarea className={`${CLASSE_CHAMP} min-h-28`} value={justification} maxLength={2000} onChange={(e) => setJustification(e.target.value)} />
+            </Champ>
+            <fieldset>
+              <legend className="text-[13px] font-bold text-slate-800 mb-1.5">Urgence</legend>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {URGENCES.map((u, i) => {
+                  const choisi = urgence === u.code;
+                  return (
+                    <label
+                      key={u.code}
+                      className={`relative border p-3 pt-4 cursor-pointer bg-white transition-colors ${choisi ? "border-[#F0822A] shadow-[inset_0_0_0_1px_#F0822A]" : "border-slate-200 hover:border-slate-400"}`}
+                    >
+                      <input type="radio" name="urgence" className="sr-only" checked={choisi} onChange={() => setUrgence(u.code)} />
+                      <span aria-hidden className="absolute top-0 left-0 right-0 flex gap-0.5 p-0">
+                        {[0, 1, 2, 3].map((n) => (
+                          <span key={n} className={`h-1 flex-1 ${n <= i ? (i === 3 ? "bg-red-600" : i === 2 ? "bg-red-400" : "bg-[#F0822A]") : "bg-slate-100"}`} />
+                        ))}
+                      </span>
+                      <span className={`block text-[13px] font-bold ${choisi ? "text-slate-900" : "text-slate-700"}`}>{u.libelle}</span>
+                      <span className="block text-[12px] text-slate-500 mt-0.5">{u.aide}</span>
+                    </label>
+                  );
+                })}
               </div>
-              <Champ libelle="Précisions" aide="Facultatif : caractéristiques utiles au service Achats (taille d'écran, mémoire, modèle actuel…).">
-                <textarea className={`${CLASSE_CHAMP} min-h-16`} value={l.specifications} maxLength={1000} onChange={(e) => maj(l.cle, { specifications: e.target.value })} />
-              </Champ>
-              {lignes.length > 1 && (
-                <button type="button" onClick={() => setLignes((ls) => ls.filter((x) => x.cle !== l.cle))} className="self-start text-xs font-bold text-red-700 hover:underline">
-                  Retirer cet article
-                </button>
-              )}
             </fieldset>
-          ))}
-          {lignes.length < 20 && (
-            <button
-              type="button"
-              onClick={() => setLignes((ls) => [...ls, ligneVide(categories[0]?.id)])}
-              className="self-start px-3 py-2 text-sm font-bold border border-dashed border-[#F0822A] text-[#C25E00] hover:bg-orange-50"
-            >
-              + Ajouter un article
-            </button>
-          )}
-          <p className="text-xs text-slate-500">Pas de prix à saisir : le service Achats consulte les fournisseurs et l&apos;indique avec le devis.</p>
-        </div>
-      </Carte>
+            <Champ libelle="Date souhaitée" aide="Facultatif.">
+              <input type="date" className={`${CLASSE_CHAMP} max-w-[14rem]`} min={aujourdhuiIso()} value={dateSouhaitee} onChange={(e) => setDateSouhaitee(e.target.value)} />
+            </Champ>
+          </div>
+        </Etape>
 
-      <Carte titre="Pourquoi et pour quand">
-        <div className="flex flex-col gap-4">
-          <Champ libelle="Justification" requis aide="Pourquoi ce matériel est nécessaire : poste, panne, arrivée d'un collaborateur…">
-            <textarea className={`${CLASSE_CHAMP} min-h-28`} value={justification} maxLength={2000} onChange={(e) => setJustification(e.target.value)} />
-          </Champ>
-          <fieldset>
-            <legend className="text-sm font-bold text-slate-800 mb-1.5">Urgence</legend>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {URGENCES.map((u) => (
-                <label
-                  key={u.code}
-                  className={`border p-3 cursor-pointer text-sm ${urgence === u.code ? "border-[#F0822A] bg-orange-50" : "border-slate-200 hover:border-slate-400"}`}
-                >
-                  <input type="radio" name="urgence" className="sr-only" checked={urgence === u.code} onChange={() => setUrgence(u.code)} />
-                  <span className="font-bold block">{u.libelle}</span>
-                  <span className="text-xs text-slate-500">{u.aide}</span>
+        <Etape numero={3} titre="Pour qui">
+          <div className="grid sm:grid-cols-2 gap-2">
+            {[
+              { val: false, titre: "Pour moi", aide: "Le matériel vous sera remis." },
+              { val: true, titre: "Pour un collaborateur", aide: "Arrivée, remplacement…" },
+            ].map((o) => {
+              const choisi = pourAutrui === o.val;
+              return (
+                <label key={o.titre} className={`border p-3 cursor-pointer bg-white transition-colors ${choisi ? "border-[#F0822A] shadow-[inset_0_0_0_1px_#F0822A]" : "border-slate-200 hover:border-slate-400"}`}>
+                  <input type="radio" name="pour" className="sr-only" checked={choisi} onChange={() => setPourAutrui(o.val)} />
+                  <span className="flex items-center gap-2 text-[13px] font-bold text-slate-900">
+                    <span className={`w-3.5 h-3.5 border-2 ${choisi ? "border-[#F0822A] bg-[#F0822A] shadow-[inset_0_0_0_2px_white]" : "border-slate-300"}`} aria-hidden />
+                    {o.titre}
+                  </span>
+                  <span className="block text-[12px] text-slate-500 mt-0.5 pl-5.5">{o.aide}</span>
                 </label>
-              ))}
-            </div>
-          </fieldset>
-          <Champ libelle="Date souhaitée" aide="Facultatif.">
-            <input type="date" className={`${CLASSE_CHAMP} max-w-xs`} min={aujourdhuiIso()} value={dateSouhaitee} onChange={(e) => setDateSouhaitee(e.target.value)} />
-          </Champ>
-        </div>
-      </Carte>
-
-      <Carte titre="Pour qui">
-        <div className="flex flex-col gap-3 text-sm">
-          <label className="flex gap-2 items-center">
-            <input type="radio" checked={!pourAutrui} onChange={() => setPourAutrui(false)} className="accent-[#F0822A]" />
-            Pour moi
-          </label>
-          <label className="flex gap-2 items-center">
-            <input type="radio" checked={pourAutrui} onChange={() => setPourAutrui(true)} className="accent-[#F0822A]" />
-            Pour un collaborateur (arrivée, remplacement…)
-          </label>
+              );
+            })}
+          </div>
           {pourAutrui && (
-            <div className="pl-6 flex flex-col gap-2 max-w-md">
+            <div className="mt-4 flex flex-col gap-2 max-w-md">
               {beneficiaire ? (
-                <div className="flex items-center justify-between border border-slate-200 px-3 py-2">
-                  <span className="font-bold">{beneficiaire.nom}</span>
-                  <button type="button" className="text-xs font-bold text-[#C25E00] hover:underline" onClick={() => setBeneficiaire(null)}>
+                <div className="flex items-center justify-between border border-slate-200 bg-white px-3 h-11">
+                  <span className="text-[13px] font-bold">{beneficiaire.nom}</span>
+                  <button type="button" className="text-[12px] font-bold text-[#C25E00] hover:underline" onClick={() => setBeneficiaire(null)}>
                     Changer
                   </button>
                 </div>
               ) : (
                 <>
-                  <input className={CLASSE_CHAMP} placeholder="Nom ou adresse e-mail" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+                  <input className={CLASSE_CHAMP} placeholder="Nom ou adresse e-mail" value={recherche} onChange={(e) => setRecherche(e.target.value)} aria-label="Rechercher un collaborateur" />
                   {recherche.trim().length >= 2 && (
-                    <ul className="border border-slate-200 divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                    <ul className="border border-slate-200 bg-white divide-y divide-slate-100 max-h-56 overflow-y-auto text-sm">
                       {resultats.length === 0 && <li className="px-3 py-2 text-slate-500">Personne trouvée.</li>}
                       {resultats.map((p) => (
                         <li key={p.id_microsoft}>
@@ -294,31 +374,69 @@ export function FormulaireDemande({ existante }: { existante?: DetailDemandeAcha
                   )}
                 </>
               )}
-              <p className="text-xs text-slate-500">C&apos;est votre N+1 qui valide, et c&apos;est cette personne qui recevra le matériel.</p>
+              <p className="text-[12px] text-slate-500">C&apos;est votre N+1 qui valide, et c&apos;est cette personne qui recevra le matériel.</p>
             </div>
           )}
-        </div>
-      </Carte>
+        </Etape>
 
-      {erreurs.length > 0 && (
-        <div role="alert" className="bg-red-50 border border-red-200 p-4 flex gap-3 text-sm text-red-800">
-          <IconeAttention className="shrink-0 text-red-600" />
-          <ul className="flex flex-col gap-1">
-            {erreurs.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+        {erreurs.length > 0 && (
+          <div role="alert" className="bg-red-50 border border-red-200 border-l-4 border-l-red-600 p-4 flex gap-3 text-sm text-red-800">
+            <IconeAttention className="shrink-0 text-red-600" />
+            <ul className="flex flex-col gap-1">
+              {erreurs.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-      <div className="flex flex-wrap gap-3 justify-end sticky bottom-0 bg-[#F4F5F7] py-3 border-t border-slate-200 md:static md:border-0 md:py-0">
-        <Bouton type="button" variante="secondaire" chargement={envoi === "brouillon"} disabled={!!envoi} onClick={() => void brouillon()}>
-          Enregistrer le brouillon
-        </Bouton>
-        <Bouton type="submit" chargement={envoi === "envoyer"} disabled={!!envoi}>
-          {correction ? "Renvoyer" : "Envoyer"} à {profil.superieur?.nom ?? "mon N+1"}
-        </Bouton>
+        {/* Mobile : actions en bas */}
+        <div className="lg:hidden flex flex-col gap-2 sticky bottom-0 -mx-4 px-4 py-3 bg-white/95 backdrop-blur border-t border-slate-200">{boutons}</div>
       </div>
+
+      {/* Récapitulatif : ce qui va se passer */}
+      <aside className="hidden lg:block lg:sticky lg:top-20">
+        <section className="bg-white border border-slate-200 border-t-4 border-t-[#F0822A]">
+          <div className="px-5 py-4 border-b border-slate-100">
+            <h2 className="text-[15px] font-bold text-slate-900">Votre demande</h2>
+            <p className="text-[12px] text-slate-500 mt-0.5">
+              {nbArticles} article{nbArticles > 1 ? "s" : ""}
+              {lignes.some((l) => l.designation.trim()) ? ` : ${lignes.map((l) => l.designation.trim()).filter(Boolean).join(", ")}` : ""}
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[12px] font-bold text-slate-700 mb-3">Elle passera par</p>
+            <ol className="flex flex-col">
+              {parcours.map((qui, i) => (
+                <li key={`${qui}-${i}`} className="flex gap-3">
+                  <div className="flex flex-col items-center">
+                    <span className={`w-2.5 h-2.5 mt-1 shrink-0 ${i === 0 ? "bg-[#F0822A]" : "bg-white border-2 border-slate-300"}`} />
+                    {i < parcours.length - 1 && <span aria-hidden className="w-px flex-1 min-h-3 bg-slate-200" />}
+                  </div>
+                  <p className={`pb-2.5 text-[13px] leading-5 ${i === 0 ? "font-bold text-slate-900" : "text-slate-600"}`}>{qui}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="px-5 pb-5 flex flex-col gap-2">{boutons}</div>
+        </section>
+      </aside>
     </form>
+  );
+}
+
+/** Une étape numérotée du formulaire */
+function Etape({ numero, titre, aide, children }: { numero: number; titre: string; aide?: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-white border border-slate-200">
+      <div className="px-5 py-4 flex items-start gap-3 border-b border-slate-100">
+        <span className="w-7 h-7 shrink-0 flex items-center justify-center bg-slate-900 text-white text-[12px] font-black">{numero}</span>
+        <div>
+          <h2 className="text-[15px] font-bold text-slate-900 leading-7">{titre}</h2>
+          {aide && <p className="text-[12px] text-slate-500">{aide}</p>}
+        </div>
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
   );
 }

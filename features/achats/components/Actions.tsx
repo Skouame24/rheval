@@ -27,10 +27,15 @@ const ETAPE_DECISION: Record<string, { role: string; qui: string }> = {
 
 function Panneau({ titre, aide, children }: { titre: string; aide?: string; children: React.ReactNode }) {
   return (
-    <section className="bg-white border-2 border-[#F0822A]">
-      <h2 className="px-5 py-3 bg-orange-50 border-b border-orange-200 text-sm font-black text-[#C25E00]">{titre}</h2>
+    <section className="bg-white border border-slate-200 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)]">
+      <div className="px-5 py-4 bg-slate-900 text-white">
+        <h2 className="flex items-center gap-2.5 text-[15px] font-bold">
+          <span className="w-2 h-2 shrink-0 bg-[#F0822A]" aria-hidden />
+          {titre}
+        </h2>
+      </div>
       <div className="p-5 flex flex-col gap-4">
-        {aide && <p className="text-sm text-slate-600">{aide}</p>}
+        {aide && <p className="text-[13px] text-slate-600 leading-relaxed">{aide}</p>}
         {children}
       </div>
     </section>
