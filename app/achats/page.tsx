@@ -41,38 +41,38 @@ const COLONNES: Array<{
   },
   {
     cle: "n1",
-    titre: "Validation",
-    qui: "N+1",
+    titre: "Responsable",
+    qui: "Confirme le besoin",
     statuts: ["SOUMISE", "EN_VALIDATION_N1"],
   },
   {
     cle: "rh",
-    titre: "Contrôle",
-    qui: "Ressources humaines",
+    titre: "RH",
+    qui: "Vérifie selon le poste",
     statuts: ["EN_VALIDATION_RH"],
   },
   {
     cle: "prix",
     titre: "Prix",
-    qui: "Service Achats",
+    qui: "Achats cherche le prix",
     statuts: ["EN_CHIFFRAGE"],
   },
   {
     cle: "budget",
     titre: "Budget",
-    qui: "Finance",
+    qui: "Finance valide",
     statuts: ["EN_VALIDATION_FINANCE", "EN_VALIDATION_DG"],
   },
   {
     cle: "commande",
     titre: "Commande",
-    qui: "Service Achats",
+    qui: "Achats commande",
     statuts: ["APPROUVEE"],
   },
   {
     cle: "livraison",
     titre: "Livraison",
-    qui: "Réception et remise",
+    qui: "Arrivée et remise",
     statuts: ["COMMANDEE", "RECEPTIONNEE"],
   },
 ];
@@ -499,9 +499,9 @@ export default function TableauDeBordAchats() {
         <div className="bg-amber-50 border border-amber-200 border-l-4 border-l-amber-500 p-4 flex gap-3 text-sm text-amber-900">
           <IconeAttention className="shrink-0 text-amber-600" />
           <p>
-            Aucun responsable (N+1) n&apos;est renseigné pour vous dans
+            Aucun responsable n&apos;est renseigné pour vous dans
             l&apos;annuaire. Une demande doit d&apos;abord être validée par
-            votre N+1 : prévenez les ressources humaines.
+            votre responsable : prévenez les ressources humaines.
           </p>
         </div>
       )}
@@ -516,7 +516,7 @@ export default function TableauDeBordAchats() {
             <p className="text-[12px] text-slate-500">
               Chaque demande est posée sur l&apos;étape où elle se trouve
               {profil.superieur?.nom
-                ? `. Votre N+1 : ${profil.superieur.nom}`
+                ? `. Votre responsable : ${profil.superieur.nom}`
                 : ""}
               .
             </p>

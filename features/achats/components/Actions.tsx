@@ -20,7 +20,7 @@ type Rafraichir = () => Promise<void>;
 const MOTIF_MIN = 10;
 
 const ETAPE_DECISION: Record<string, { role: string; qui: string }> = {
-  EN_VALIDATION_N1: { role: "N1", qui: "N+1" },
+  EN_VALIDATION_N1: { role: "N1", qui: "responsable" },
   EN_VALIDATION_RH: { role: "RH", qui: LIBELLE_ROLE.RH },
   EN_VALIDATION_DG: { role: "DG", qui: LIBELLE_ROLE.DG },
 };
@@ -88,7 +88,14 @@ function Decision({ d, rafraichir }: { d: DetailDemandeAchat; rafraichir: Rafrai
       },
     });
   return (
-    <Panneau titre={`À vous de décider (${etape?.qui ?? "validation"})`} aide={`Vérifiez que le besoin de ${pour} est réel et justifié. Le prix n'est pas encore connu : il sera saisi par le service Achats.`}>
+    <Panneau
+      titre={etape?.role === "RH" ? "Ce matériel correspond-il au poste ?" : etape?.role === "DG" ? "Donnez-vous votre accord ?" : "Ce besoin est-il justifié ?"}
+      aide={
+        etape?.role === "DG"
+          ? `Le montant dépasse le seuil fixé par la direction. Le budget a déjà été validé par la Finance.`
+          : `${pour} demande ce matériel. Confirmez si le besoin est réel. Vous n'avez pas à juger le prix : le service Achats s'en charge ensuite.`
+      }
+    >
       <div className="flex flex-wrap gap-2">
         <Bouton onClick={() => void valider()}>Valider le besoin</Bouton>
         <Bouton variante="secondaire" onClick={() => void renvoyer()}>
@@ -214,7 +221,7 @@ function Finance({ d, rafraichir }: { d: DetailDemandeAchat; rafraichir: Rafraic
       message:
         cible === "ACHATS"
           ? "Le service Achats recherche un autre devis ou une alternative. Le besoin reste validé."
-          : "Le demandeur revoit son besoin ; le circuit reprendra depuis le N+1.",
+          : "Le demandeur revoit son besoin ; la demande repartira chez son responsable.",
       libelle: "Ce qu'il faut revoir",
       min: MOTIF_MIN,
       libelleConfirmer: "Renvoyer",
@@ -412,9 +419,9 @@ function Demandeur({ d, rafraichir }: { d: DetailDemandeAchat; rafraichir: Rafra
   const peut = (a: string) => d.actions.includes(a as never);
   const envoyer = () =>
     confirmer({
-      titre: `Envoyer la demande à ${d.superieurNom ?? "votre N+1"} ?`,
-      points: ["Votre N+1 reçoit une notification et valide le besoin.", "Vous ne pourrez plus la modifier, sauf si elle vous est renvoyée."],
-      libelleConfirmer: `Envoyer à ${d.superieurNom ?? "mon N+1"}`,
+      titre: `Envoyer votre demande à ${d.superieurNom ?? "votre responsable"} ?`,
+      points: [`${d.superieurNom ?? "Votre responsable"} est prévenu et confirme votre besoin.`, "Vous ne pourrez plus la modifier, sauf si elle vous est renvoyée."],
+      libelleConfirmer: "Envoyer ma demande",
       action: async () => {
         const r = await achatsApi.soumettre(d.id);
         toast.succes(`Demande ${r.numero} envoyée.`);
@@ -442,7 +449,7 @@ function Demandeur({ d, rafraichir }: { d: DetailDemandeAchat; rafraichir: Rafra
           {d.statut === "RETOURNEE" ? "Corriger la demande" : "Modifier"}
         </Bouton>
       )}
-      {peut("soumettre") && d.statut === "BROUILLON" && <Bouton onClick={() => void envoyer()}>Envoyer à {d.superieurNom ?? "mon N+1"}</Bouton>}
+      {peut("soumettre") && d.statut === "BROUILLON" && <Bouton onClick={() => void envoyer()}>Envoyer ma demande</Bouton>}
       {peut("annuler") && (
         <Bouton variante="danger" onClick={() => void annuler()}>
           Annuler la demande

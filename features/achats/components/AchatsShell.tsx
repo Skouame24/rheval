@@ -27,7 +27,7 @@ interface Lien {
 }
 
 const TITRES: Array<[string, string]> = [
-  ["/achats/nouvelle", "Exprimer un besoin"],
+  ["/achats/nouvelle", "Nouvelle demande"],
   ["/achats/demandes", "Mes demandes"],
   ["/achats/a-traiter", "À traiter"],
   ["/achats/service", "Service Achats"],

@@ -104,7 +104,7 @@ export default function MesDemandesAchat() {
                 {q ? "Aucune demande ne correspond à cette recherche." : demandes.length === 0 ? "Vous n'avez pas encore fait de demande." : "Rien dans cet onglet."}
               </p>
               <p className="text-[13px] text-slate-500 mt-1">
-                {demandes.length === 0 ? "Décrivez un besoin : votre N+1 le valide, puis le service Achats s'occupe du prix et de la commande." : ""}
+                {demandes.length === 0 ? "Décrivez un besoin : votre responsable le confirme, puis le service Achats s'occupe du prix et de la commande." : ""}
               </p>
               {demandes.length === 0 && (
                 <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} mt-4`}>

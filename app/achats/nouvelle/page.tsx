@@ -10,7 +10,7 @@ import { FormulaireDemande } from "@/features/achats/components/FormulaireDemand
 export default function NouvelleDemandeAchat() {
   return (
     <div className="flex flex-col gap-5">
-      <EnTete titre="Exprimer un besoin" sousTitre="Décrivez le matériel et pourquoi il vous le faut. Votre N+1 valide, puis le service Achats s'occupe du prix et de la commande." />
+      <EnTete titre="Nouvelle demande de matériel" sousTitre="Trois questions, sans prix à donner : le service Achats s'en occupe." />
       <FormulaireDemande />
     </div>
   );

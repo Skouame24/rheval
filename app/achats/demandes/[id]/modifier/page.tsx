@@ -48,7 +48,7 @@ export default function ModifierDemandeAchat() {
     <div className="flex flex-col gap-5">
       <EnTete
         titre={d.statut === "RETOURNEE" ? `Corriger la demande ${d.numero ?? ""}` : "Modifier le brouillon"}
-        sousTitre={d.statut === "RETOURNEE" ? "Tenez compte du motif, puis renvoyez : le circuit reprend depuis votre N+1." : undefined}
+        sousTitre={d.statut === "RETOURNEE" ? "Tenez compte du motif, puis renvoyez : la demande repart chez votre responsable." : undefined}
       />
       <FormulaireDemande existante={d} />
     </div>
