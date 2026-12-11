@@ -1,163 +1,375 @@
 // ============================================================
-// app/achats/page.tsx — accueil de l'application Demandes d'achat
-// Salutation comme le portail, ce qui attend la personne, ses demandes
-// en cours, et le circuit qu'une demande va suivre.
+// app/achats/page.tsx — tableau de bord Demandes d'achat
+// Chiffres clés, chaque demande posée sur son étape du circuit,
+// activité de l'entreprise et budget pour les rôles de gestion,
+// dernières mises à jour.
 // ============================================================
 
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { achatsApi, type DemandeAchat, type LigneBudgetaire } from "@/lib/api/achats.api";
 import { Chargement } from "@/features/caisse/components/Elements";
 import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { LIEN_PRIMAIRE, LIEN_SECONDAIRE, ListeDemandes } from "@/features/achats/components/Elements";
-import { STATUTS_CLOS } from "@/features/achats/libelles";
+import { BadgeUrgence, LIEN_PRIMAIRE, LIEN_SECONDAIRE, phraseDemande } from "@/features/achats/components/Elements";
+import { STATUTS_CLOS, fcfa } from "@/features/achats/libelles";
 import { useDemandes } from "@/features/achats/useDemandes";
 
+/** Les étapes du circuit, dans l'ordre, et les statuts qui y correspondent */
+const COLONNES: Array<{ cle: string; titre: string; qui: string; statuts: string[] }> = [
+  { cle: "vous", titre: "Chez vous", qui: "À corriger ou envoyer", statuts: ["BROUILLON", "RETOURNEE"] },
+  { cle: "n1", titre: "Validation", qui: "N+1", statuts: ["SOUMISE", "EN_VALIDATION_N1"] },
+  { cle: "rh", titre: "Contrôle", qui: "Ressources humaines", statuts: ["EN_VALIDATION_RH"] },
+  { cle: "prix", titre: "Prix", qui: "Service Achats", statuts: ["EN_CHIFFRAGE"] },
+  { cle: "budget", titre: "Budget", qui: "Finance", statuts: ["EN_VALIDATION_FINANCE", "EN_VALIDATION_DG"] },
+  { cle: "commande", titre: "Commande", qui: "Service Achats", statuts: ["APPROUVEE"] },
+  { cle: "livraison", titre: "Livraison", qui: "Réception et remise", statuts: ["COMMANDEE", "RECEPTIONNEE"] },
+];
+const STATUTS_ENGAGES = ["APPROUVEE", "COMMANDEE", "RECEPTIONNEE", "LIVREE"];
+
+function joursDepuis(iso: string): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+}
+function ilYa(iso: string): string {
+  const j = joursDepuis(iso);
+  return j === 0 ? "aujourd'hui" : j === 1 ? "hier" : `il y a ${j} j`;
+}
 function salutation(): string {
   const h = new Date().getHours();
   return h >= 18 || h < 5 ? "Bonsoir" : "Bonjour";
 }
 
-export default function AccueilAchats() {
-  const { profil, chargement } = useAchats();
+/* ── Chiffre clé ── */
+function Chiffre({ valeur, libelle, href, ton = "neutre" }: { valeur: React.ReactNode; libelle: string; href?: string; ton?: "neutre" | "alerte" | "action" | "ok" }) {
+  const couleur = { neutre: "text-slate-900", alerte: "text-red-600", action: "text-[#F0822A]", ok: "text-emerald-700" }[ton];
+  const contenu = (
+    <>
+      <span className={`block text-[30px] leading-none font-black tracking-tight ${couleur}`}>{valeur}</span>
+      <span className="block mt-2 text-[12px] font-semibold text-slate-500">{libelle}</span>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="block px-5 sm:px-6 py-4 hover:bg-orange-50/50 transition-colors">
+      {contenu}
+    </Link>
+  ) : (
+    <div className="px-5 sm:px-6 py-4">{contenu}</div>
+  );
+}
+
+/* ── Le tableau : une colonne par étape, chaque demande à sa place ── */
+function TableauCircuit({ demandes }: { demandes: DemandeAchat[] }) {
+  return (
+    <div className="overflow-x-auto [scrollbar-width:thin]">
+      <ol className="grid grid-cols-7 min-w-[980px] divide-x divide-slate-100">
+        {COLONNES.map((c, i) => {
+          const ici = demandes.filter((d) => c.statuts.includes(d.statut));
+          const chezVous = c.cle === "vous";
+          const actif = ici.length > 0;
+          return (
+            <li key={c.cle} className="flex flex-col min-w-0">
+              <div className={`px-3 pt-3 pb-2.5 border-t-[3px] ${actif ? (chezVous ? "border-t-red-500" : "border-t-[#F0822A]") : "border-t-slate-200"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[13px] font-bold ${actif ? "text-slate-900" : "text-slate-400"}`}>
+                    {!chezVous && <span className="font-mono text-[10px] text-slate-400 mr-1">{i}</span>}
+                    {c.titre}
+                  </span>
+                  <span className={`min-w-5 h-5 px-1 flex items-center justify-center text-[11px] font-black ${actif ? (chezVous ? "bg-red-600 text-white" : "bg-slate-900 text-white") : "bg-slate-100 text-slate-400"}`}>
+                    {ici.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 truncate">{c.qui}</p>
+              </div>
+              <div className="flex-1 px-2 pb-3 flex flex-col gap-2 min-h-24">
+                {ici.length === 0 ? (
+                  <span className="flex-1 border border-dashed border-slate-200" aria-hidden />
+                ) : (
+                  ici.map((d) => {
+                    const j = joursDepuis(d.updatedAt);
+                    return (
+                      <Link
+                        key={d.id}
+                        href={`/achats/demandes/${d.id}`}
+                        className={`group block bg-white border p-2.5 hover:border-[#F0822A] hover:shadow-[0_6px_16px_-10px_rgba(15,23,42,0.35)] transition-all ${chezVous ? "border-red-200" : "border-slate-200"}`}
+                      >
+                        <span className="block text-[12px] font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#C25E00]">{d.objet || "Sans article"}</span>
+                        <span className="mt-1.5 flex items-center justify-between gap-1">
+                          <span className="font-mono text-[10px] text-slate-400 truncate">{d.numero ?? "Brouillon"}</span>
+                          <span className={`text-[10px] font-bold whitespace-nowrap ${j >= 5 ? "text-red-600" : "text-slate-500"}`}>{j === 0 ? "auj." : `${j} j`}</span>
+                        </span>
+                        {(d.urgence === "HAUTE" || d.urgence === "CRITIQUE") && (
+                          <span className="mt-1.5 block">
+                            <BadgeUrgence urgence={d.urgence} />
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/* ── Vue d'ensemble pour les rôles de gestion : volume par étape ── */
+function FluxEntreprise({ demandes }: { demandes: DemandeAchat[] }) {
+  const enCours = demandes.filter((d) => !STATUTS_CLOS.includes(d.statut) && d.statut !== "BROUILLON");
+  const parEtape = COLONNES.slice(1).map((c) => ({ ...c, n: enCours.filter((d) => c.statuts.includes(d.statut)).length }));
+  const max = Math.max(1, ...parEtape.map((e) => e.n));
+  const annee = new Date().getFullYear();
+  const engage = demandes
+    .filter((d) => STATUTS_ENGAGES.includes(d.statut) && new Date(d.soumiseLe ?? d.createdAt).getFullYear() === annee)
+    .reduce((t, d) => t + (d.montantFige ?? d.montantRetenu ?? 0), 0);
+  const enRetard = enCours.filter((d) => joursDepuis(d.updatedAt) >= 5 && d.statut !== "RETOURNEE").length;
+  const remises = demandes.filter((d) => d.statut === "LIVREE" && d.clotureeLe && new Date(d.clotureeLe).getFullYear() === annee).length;
+
+  return (
+    <section className="bg-white border border-slate-200">
+      <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-bold text-slate-900">Toute l&apos;entreprise</h2>
+        <Link href="/achats/toutes" className="text-[12px] font-bold text-[#C25E00] hover:underline">
+          Toutes les demandes
+        </Link>
+      </div>
+      <dl className="grid grid-cols-2 sm:grid-cols-4 border-b border-slate-100 divide-x divide-slate-100">
+        <div className="px-5 py-4">
+          <dt className="text-[11px] font-semibold text-slate-500">En cours</dt>
+          <dd className="text-[22px] font-black text-slate-900 leading-tight">{enCours.length}</dd>
+        </div>
+        <div className="px-5 py-4">
+          <dt className="text-[11px] font-semibold text-slate-500">Bloquées depuis 5 j ou plus</dt>
+          <dd className={`text-[22px] font-black leading-tight ${enRetard ? "text-red-600" : "text-slate-900"}`}>{enRetard}</dd>
+        </div>
+        <div className="px-5 py-4 border-t sm:border-t-0 border-slate-100">
+          <dt className="text-[11px] font-semibold text-slate-500">Engagé en {annee}</dt>
+          <dd className="text-[18px] font-black text-slate-900 leading-tight mt-1 whitespace-nowrap">{fcfa(engage)}</dd>
+        </div>
+        <div className="px-5 py-4 border-t sm:border-t-0 border-slate-100">
+          <dt className="text-[11px] font-semibold text-slate-500">Matériel remis en {annee}</dt>
+          <dd className="text-[22px] font-black text-emerald-700 leading-tight">{remises}</dd>
+        </div>
+      </dl>
+      <ul className="p-5 flex flex-col gap-2.5">
+        {parEtape.map((e) => (
+          <li key={e.cle} className="grid grid-cols-[7.5rem_minmax(0,1fr)_2rem] items-center gap-3 text-[12px]">
+            <span className="font-semibold text-slate-700 truncate">{e.titre}</span>
+            <span className="h-2.5 bg-slate-100">
+              <span className="block h-full bg-[#F0822A] transition-[width] duration-700" style={{ width: `${(e.n / max) * 100}%` }} />
+            </span>
+            <span className="text-right font-black text-slate-900">{e.n}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ── Budget de l'exercice (Finance) ── */
+function BudgetExercice() {
+  const [lignes, setLignes] = useState<LigneBudgetaire[] | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    achatsApi
+      .lignesBudgetaires(new Date().getFullYear())
+      .then((l) => vivant && setLignes(l.filter((x) => x.actif)))
+      .catch(() => vivant && setLignes([]));
+    return () => {
+      vivant = false;
+    };
+  }, []);
+  if (!lignes) return null;
+  const dotation = lignes.reduce((t, l) => t + l.dotation, 0);
+  const consomme = lignes.reduce((t, l) => t + l.consomme, 0);
+  return (
+    <section className="bg-white border border-slate-200">
+      <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-bold text-slate-900">Budget {new Date().getFullYear()}</h2>
+        <Link href="/achats/finance" className="text-[12px] font-bold text-[#C25E00] hover:underline">
+          Lignes budgétaires
+        </Link>
+      </div>
+      {lignes.length === 0 ? (
+        <p className="px-5 py-8 text-center text-[13px] text-slate-500">Aucune ligne budgétaire pour cet exercice. Créez-en une dans Finance.</p>
+      ) : (
+        <div className="p-5 flex flex-col gap-4">
+          <div>
+            <p className="text-[11px] font-semibold text-slate-500">Consommé sur l&apos;ensemble</p>
+            <p className="text-[20px] font-black text-slate-900">
+              {dotation ? Math.round((consomme / dotation) * 100) : 0}
+              <span className="text-[13px] text-slate-500"> %</span>
+              <span className="ml-2 text-[12px] font-semibold text-slate-500">
+                {fcfa(consomme)} sur {fcfa(dotation)}
+              </span>
+            </p>
+          </div>
+          <ul className="flex flex-col gap-3">
+            {lignes.slice(0, 5).map((l) => {
+              const taux = l.dotation ? Math.min(100, (l.consomme / l.dotation) * 100) : 0;
+              return (
+                <li key={l.id}>
+                  <div className="flex justify-between gap-2 text-[12px]">
+                    <span className="font-semibold text-slate-800 truncate">{l.libelle}</span>
+                    <span className={`whitespace-nowrap font-bold ${taux >= 90 ? "text-red-600" : "text-slate-600"}`}>{fcfa(l.disponible)} dispo.</span>
+                  </div>
+                  <span className="mt-1 block h-1.5 bg-slate-100">
+                    <span className={`block h-full ${taux >= 90 ? "bg-red-500" : taux >= 70 ? "bg-amber-500" : "bg-emerald-600"}`} style={{ width: `${taux}%` }} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function TableauDeBordAchats() {
+  const { profil, chargement, aRole } = useAchats();
+  const gestion = aRole("RH", "ACHATS", "FINANCE", "DG", "AUDITEUR", "ADMIN_ACHATS");
+  const finance = aRole("FINANCE", "DG", "ADMIN_ACHATS", "AUDITEUR");
   const mes = useDemandes("mes", !!profil);
   const aTraiter = useDemandes("a-traiter", !!profil);
+  const toutes = useDemandes("toutes", !!profil && gestion);
 
   if (chargement || !profil) return <Chargement nombre={2} />;
-  const enCours = mes.demandes?.filter((d) => !STATUTS_CLOS.includes(d.statut)) ?? null;
-  const aCorriger = enCours?.filter((d) => d.statut === "RETOURNEE" && d.demandeurId === profil.id).length ?? 0;
+  const demandes = mes.demandes ?? [];
+  const enCours = demandes.filter((d) => !STATUTS_CLOS.includes(d.statut));
+  const aCorriger = demandes.filter((d) => d.statut === "RETOURNEE" && d.demandeurId === profil.id).length;
+  const annee = new Date().getFullYear();
+  const remises = demandes.filter((d) => d.statut === "LIVREE" && d.clotureeLe && new Date(d.clotureeLe).getFullYear() === annee).length;
   const urgentes = aTraiter.demandes ?? [];
+  const recentes = [...demandes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5);
   const prenom = (profil.nom ?? "").trim().split(/\s+/)[0];
   const aujourdhui = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-  const resume =
-    enCours === null
-      ? "Exprimez un besoin en matériel et suivez-le jusqu'à sa remise."
-      : enCours.length === 0
-        ? "Aucune demande en cours. Un besoin en matériel ? Décrivez-le, sans prix : le service Achats s'en charge."
-        : `${enCours.length} demande${enCours.length > 1 ? "s" : ""} en cours${aCorriger ? `, dont ${aCorriger} à corriger` : ""}.`;
-
-  const circuit = [
-    { qui: "Vous", quoi: "Décrivez le besoin, sans prix" },
-    { qui: profil.superieur?.nom ?? "Votre N+1", quoi: "Confirme le besoin" },
-    { qui: "Ressources humaines", quoi: "Selon le matériel" },
-    { qui: "Service Achats", quoi: "Trouve le prix, avec devis" },
-    { qui: "Finance", quoi: "Valide le budget" },
-    { qui: "Service Achats", quoi: "Commande et vous remet le matériel" },
-  ];
-
   return (
     <div className="flex flex-col gap-6">
-      {/* Salutation */}
-      <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between pt-1 sm:pt-3 animate-fade-in">
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium text-slate-400 first-letter:uppercase">{aujourdhui}</p>
-          <h1 className="mt-1 text-[28px] sm:text-[36px] leading-tight font-black tracking-tight text-slate-900 truncate">
-            {salutation()} {prenom}
-            <span className="text-[#F0822A]">.</span>
-          </h1>
-          <p className="mt-1.5 text-sm sm:text-[15px] text-slate-600 max-w-xl">{resume}</p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-          <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} h-11 px-5`}>
-            Exprimer un besoin
-          </Link>
-          <Link href="/achats/demandes" className={`${LIEN_SECONDAIRE} h-11 px-5`}>
-            Mes demandes
-          </Link>
-        </div>
-      </section>
-
-      {/* Ce qui attend la personne connectée */}
-      {urgentes.length > 0 && (
-        <section className="bg-slate-900 text-white">
-          <div className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
-            <div className="flex items-center gap-3">
-              <span className="relative flex w-2.5 h-2.5">
-                <span className="absolute inset-0 bg-[#F0822A] motion-safe:animate-ping opacity-60" />
-                <span className="relative w-2.5 h-2.5 bg-[#F0822A]" />
-              </span>
-              <p className="text-[15px] font-bold">
-                {urgentes.length} demande{urgentes.length > 1 ? "s attendent" : " attend"} votre décision
-              </p>
-            </div>
-            <Link href="/achats/a-traiter" className="h-9 px-4 inline-flex items-center bg-[#F0822A] hover:bg-[#D96F1D] text-[13px] font-bold transition-colors">
-              Tout traiter
+      {/* Salutation et chiffres clés */}
+      <section className="bg-white border border-slate-200 border-t-4 border-t-[#F0822A] animate-fade-in">
+        <div className="p-5 sm:p-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-slate-400 first-letter:uppercase">{aujourdhui}</p>
+            <h1 className="mt-1 text-[28px] sm:text-[34px] leading-tight font-black tracking-tight text-slate-900 truncate">
+              {salutation()} {prenom}
+              <span className="text-[#F0822A]">.</span>
+            </h1>
+            <p className="mt-1 text-[14px] text-slate-600">
+              {urgentes.length > 0
+                ? `${urgentes.length} demande${urgentes.length > 1 ? "s attendent" : " attend"} votre décision.`
+                : enCours.length > 0
+                  ? "Vos demandes avancent. Voici où elles en sont."
+                  : "Un besoin en matériel ? Décrivez-le, le service Achats s'occupe du prix."}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+            <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} h-11 px-5`}>
+              Exprimer un besoin
+            </Link>
+            <Link href={urgentes.length ? "/achats/a-traiter" : "/achats/demandes"} className={`${LIEN_SECONDAIRE} h-11 px-5`}>
+              {urgentes.length ? "Traiter" : "Mes demandes"}
             </Link>
           </div>
-          <ul className="divide-y divide-white/10">
-            {urgentes.slice(0, 3).map((d) => (
-              <li key={d.id}>
-                <Link href={`/achats/demandes/${d.id}`} className="group px-5 sm:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 hover:bg-white/5 transition-colors">
-                  <span className="font-mono text-[11px] text-slate-400 w-28 shrink-0">{d.numero}</span>
-                  <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{d.objet}</span>
-                  <span className="text-[12px] text-slate-400">{d.demandeurNom}</span>
-                  {(d.urgence === "HAUTE" || d.urgence === "CRITIQUE") && <span className="text-[11px] font-bold text-red-300">{d.urgence === "CRITIQUE" ? "Bloquante" : "Urgente"}</span>}
-                  <span className="text-[12px] font-bold text-[#F0822A] group-hover:underline">Ouvrir</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-slate-100 divide-x divide-slate-100 [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-slate-100 lg:[&>*:nth-child(n+3)]:border-t-0">
+          <Chiffre valeur={urgentes.length} libelle="Attendent votre décision" href="/achats/a-traiter" ton={urgentes.length ? "action" : "neutre"} />
+          <Chiffre valeur={enCours.length} libelle="Mes demandes en cours" href="/achats/demandes" />
+          <Chiffre valeur={aCorriger} libelle="À corriger" href="/achats/demandes" ton={aCorriger ? "alerte" : "neutre"} />
+          <Chiffre valeur={remises} libelle={`Matériel reçu en ${annee}`} ton={remises ? "ok" : "neutre"} />
+        </div>
+      </section>
 
       {!profil.superieur && (
         <div className="bg-amber-50 border border-amber-200 border-l-4 border-l-amber-500 p-4 flex gap-3 text-sm text-amber-900">
           <IconeAttention className="shrink-0 text-amber-600" />
           <p>
             Aucun responsable (N+1) n&apos;est renseigné pour vous dans l&apos;annuaire. Une demande doit d&apos;abord être validée par votre N+1 : prévenez les
-            ressources humaines pour qu&apos;elles complètent l&apos;annuaire.
+            ressources humaines.
           </p>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] items-start">
-        {/* Demandes en cours */}
-        <section className="bg-white border border-slate-200">
-          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
-            <h2 className="text-[15px] font-bold text-slate-900">Mes demandes en cours</h2>
-            <Link href="/achats/demandes" className="text-[12px] font-bold text-[#C25E00] hover:underline">
-              Tout voir
+      {/* Où en sont mes demandes */}
+      <section className="bg-white border border-slate-200">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[15px] font-bold text-slate-900">Où en sont mes demandes</h2>
+            <p className="text-[12px] text-slate-500">
+              Chaque demande est posée sur l&apos;étape où elle se trouve
+              {profil.superieur?.nom ? `. Votre N+1 : ${profil.superieur.nom}` : ""}.
+            </p>
+          </div>
+          <Link href="/achats/demandes" className="text-[12px] font-bold text-[#C25E00] hover:underline">
+            Toutes mes demandes
+          </Link>
+        </div>
+        {mes.demandes === null ? (
+          <div className="p-5">
+            <Chargement nombre={1} />
+          </div>
+        ) : enCours.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-bold text-slate-800">Aucune demande en cours</p>
+            <p className="text-[13px] text-slate-500 mt-1">Un ordinateur qui fatigue, un écran en plus, une chaise ? Décrivez le besoin, on s&apos;occupe du reste.</p>
+            <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} mt-4`}>
+              Exprimer un besoin
             </Link>
           </div>
-          {enCours === null ? (
-            <div className="p-5">
-              <Chargement nombre={2} />
-            </div>
-          ) : enCours.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <p className="text-sm font-bold text-slate-800">Rien en cours</p>
-              <p className="text-[13px] text-slate-500 mt-1">Un ordinateur qui fatigue, un écran en plus, une chaise ? Décrivez le besoin, on s&apos;occupe du reste.</p>
-              <Link href="/achats/nouvelle" className={`${LIEN_PRIMAIRE} mt-4`}>
-                Exprimer un besoin
-              </Link>
-            </div>
-          ) : (
-            <ListeDemandes demandes={enCours.slice(0, 5)} moi={profil.id} />
-          )}
-        </section>
+        ) : (
+          <TableauCircuit demandes={enCours} />
+        )}
+      </section>
 
-        {/* Le circuit */}
-        <aside className="bg-white border border-slate-200">
-          <h2 className="px-5 py-3.5 border-b border-slate-100 text-[15px] font-bold text-slate-900">Le chemin d&apos;une demande</h2>
-          <ol className="p-5 flex flex-col">
-            {circuit.map((e, i) => (
-              <li key={i} className="flex gap-3">
-                <div className="flex flex-col items-center">
-                  <span className={`w-6 h-6 shrink-0 flex items-center justify-center text-[11px] font-black ${i === 0 ? "bg-[#F0822A] text-white" : "bg-white border-2 border-slate-200 text-slate-500"}`}>{i + 1}</span>
-                  {i < circuit.length - 1 && <span aria-hidden className="w-0.5 flex-1 min-h-3 bg-slate-200" />}
-                </div>
-                <div className="pb-3.5 min-w-0">
-                  <p className="text-[13px] font-bold text-slate-900 leading-6 truncate">{e.qui}</p>
-                  <p className="text-[12px] text-slate-500">{e.quoi}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="px-5 pb-5 -mt-1 text-[12px] text-slate-500">Chaque étape peut vous renvoyer la demande avec un motif. Une notification vous prévient à chaque changement.</p>
-        </aside>
+      <div className={`grid gap-6 items-start ${gestion ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : "lg:grid-cols-2"}`}>
+        {gestion && toutes.demandes ? <FluxEntreprise demandes={toutes.demandes} /> : null}
+
+        <div className="flex flex-col gap-6 min-w-0">
+          {finance && <BudgetExercice />}
+
+          {/* Dernières mises à jour */}
+          <section className="bg-white border border-slate-200">
+            <h2 className="px-5 py-3.5 border-b border-slate-100 text-[15px] font-bold text-slate-900">Dernières mises à jour</h2>
+            {recentes.length === 0 ? (
+              <p className="px-5 py-8 text-center text-[13px] text-slate-500">Rien pour l&apos;instant.</p>
+            ) : (
+              <ol className="p-5 flex flex-col gap-4 relative">
+                {recentes.map((d, i) => (
+                  <li key={d.id} className="flex gap-3">
+                    <span className={`mt-1.5 w-2 h-2 shrink-0 ${i === 0 ? "bg-[#F0822A]" : d.statut === "RETOURNEE" ? "bg-red-500" : d.statut === "LIVREE" ? "bg-emerald-600" : "bg-slate-300"}`} aria-hidden />
+                    <Link href={`/achats/demandes/${d.id}`} className="group min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="text-[13px] font-bold text-slate-900 truncate group-hover:text-[#C25E00]">{d.objet}</span>
+                        <span className="text-[11px] text-slate-400 whitespace-nowrap">{ilYa(d.updatedAt)}</span>
+                      </span>
+                      <span className={`block text-[12px] ${d.statut === "RETOURNEE" ? "text-red-700" : "text-slate-500"}`}>{phraseDemande(d, profil.id)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+
+        {!gestion && (
+          <section className="bg-slate-900 text-white p-6 flex flex-col justify-between gap-5">
+            <div>
+              <h2 className="text-[17px] font-bold">Un besoin, six étapes, zéro relance</h2>
+              <p className="mt-2 text-[13px] text-slate-300 leading-relaxed">
+                Vous décrivez le besoin, sans prix. Votre N+1 le confirme, le service Achats trouve le prix, la Finance valide le budget, puis le matériel vous est
+                remis. Une notification vous prévient à chaque étape.
+              </p>
+            </div>
+            <Link href="/achats/nouvelle" className="self-start h-10 px-4 inline-flex items-center bg-[#F0822A] hover:bg-[#D96F1D] text-[13px] font-bold transition-colors">
+              Exprimer un besoin
+            </Link>
+          </section>
+        )}
       </div>
     </div>
   );
