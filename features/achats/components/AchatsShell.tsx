@@ -17,7 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ChangerProfilDemo } from "@/features/auth/components/ChangerProfilDemo";
 import { IconeAFaire, IconeAccueil, IconeArchive, IconeAttention, IconeCloche, IconeDossiers, IconeHistorique, IconeReglages, IconeValidation } from "@/features/caisse/components/Icones";
 import { useAchats } from "../AchatsContext";
-import { ParcoursDemo } from "./ParcoursDemo";
+import { ParcoursDemo } from "@/components/shared/ParcoursDemo";
 import { LIBELLE_ROLE } from "../libelles";
 
 interface Lien {

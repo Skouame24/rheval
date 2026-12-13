@@ -15,6 +15,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { notificationsApi, type AppNotification } from "@/lib/api/notifications.api";
 import { ChangerProfilDemo } from "@/features/auth/components/ChangerProfilDemo";
+import { ParcoursDemo } from "@/components/shared/ParcoursDemo";
 import { useCaisse } from "../CaisseContext";
 import { LIBELLE_ROLE } from "../utils";
 import { IconeAFaire, IconeAccueil, IconeAttention, IconeCaisse, IconeCloche, IconeDossiers, IconeHistorique, IconeReglages } from "./Icones";
@@ -86,6 +87,7 @@ function BarreHaut() {
     <header className="h-14 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between sticky top-0 z-20">
       <span className="text-sm font-bold text-slate-900">{titre}</span>
       <div className="flex items-center gap-3" ref={ref}>
+        <ParcoursDemo />
         {aTraiter > 0 && (
           <Link href="/caisse/a-faire" className="hidden sm:inline-block text-xs font-bold text-[#C25E00] bg-orange-50 border border-orange-200 px-2.5 py-1 hover:bg-orange-100">
             {aTraiter} à faire

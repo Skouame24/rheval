@@ -11,6 +11,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAbsences } from "@/features/absences/context/AbsencesContext";
 import { notificationsApi, AppNotification } from "@/lib/api/notifications.api";
 import { APPS_ABSENCES, isAbsenceNotif } from "@/lib/utils/notificationScope";
+import { ParcoursDemo } from "@/components/shared/ParcoursDemo";
 import { ROUTES_UNIVERS, appartientAUnivers, universDepuisChemin } from "@/features/absences/utils/univers";
 
 const TITLES: [string, string][] = [
@@ -352,6 +353,7 @@ export function AbsencesTopBar() {
       </div>
 
       <div className="flex items-center gap-3 sm:gap-4">
+        <ParcoursDemo />
         {/* ── COMPTE CONNECTÉ ── */}
         <div
           className="inline-flex items-center gap-2 bg-white border border-slate-200 text-xs px-3 py-1.5 rounded-none"
