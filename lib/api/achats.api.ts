@@ -191,7 +191,7 @@ export const achatsApi = {
   categories: () => client.get<CategorieArticle[]>(`${B}/categories`, { bypassCache: true }),
   annuaire: (q: string) => client.get<PersonneAnnuaire[]>(`${B}/annuaire?q=${enc(q)}`, { bypassCache: true }),
 
-  lister: (vue: "mes" | "a-traiter" | "achats" | "finance" | "toutes") => client.get<DemandeAchat[]>(`${B}/demandes?vue=${vue}`, { bypassCache: true }),
+  lister: (vue: "mes" | "a-traiter" | "achats" | "finance" | "toutes" | "traitees") => client.get<DemandeAchat[]>(`${B}/demandes?vue=${vue}`, { bypassCache: true }),
   detail: (id: string) => client.get<DetailDemandeAchat>(`${B}/demandes/${enc(id)}`, { bypassCache: true }),
   creer: (d: SaisieDemandeAchat) => client.post<{ id: string }>(`${B}/demandes`, d),
   modifier: (id: string, d: SaisieDemandeAchat) => client.put<{ id: string }>(`${B}/demandes/${enc(id)}`, d),

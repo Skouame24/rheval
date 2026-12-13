@@ -17,6 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ChangerProfilDemo } from "@/features/auth/components/ChangerProfilDemo";
 import { IconeAFaire, IconeAccueil, IconeArchive, IconeAttention, IconeCloche, IconeDossiers, IconeHistorique, IconeReglages, IconeValidation } from "@/features/caisse/components/Icones";
 import { useAchats } from "../AchatsContext";
+import { ParcoursDemo } from "./ParcoursDemo";
 import { LIBELLE_ROLE } from "../libelles";
 
 interface Lien {
@@ -34,6 +35,7 @@ const TITRES: Array<[string, string]> = [
   ["/achats/finance", "Finance"],
   ["/achats/toutes", "Toutes les demandes"],
   ["/achats/reglages", "Réglages"],
+  ["/achats/historique", "Historique"],
   ["/achats", "Accueil"],
 ];
 
@@ -112,6 +114,7 @@ function BarreHaut({ aTraiter }: { aTraiter: number }) {
     <header className="h-14 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between sticky top-0 z-20">
       <span className="text-sm font-bold text-slate-900">{titre}</span>
       <div className="flex items-center gap-3" ref={ref}>
+        <ParcoursDemo />
         {aTraiter > 0 && (
           <Link href="/achats/a-traiter" className="hidden sm:inline-block text-xs font-bold text-[#C25E00] bg-orange-50 border border-orange-200 px-2.5 py-1 hover:bg-orange-100">
             {aTraiter} à traiter
@@ -213,6 +216,7 @@ export function AchatsShell({ children }: { children: React.ReactNode }) {
         { label: "Accueil", href: "/achats", icone: <IconeAccueil />, visible: true },
         { label: "Mes demandes", href: "/achats/demandes", icone: <IconeDossiers />, visible: true },
         { label: aTraiter > 0 ? `À traiter (${aTraiter})` : "À traiter", href: "/achats/a-traiter", icone: <IconeAFaire />, visible: valideur || aTraiter > 0 },
+        { label: "Historique", href: "/achats/historique", icone: <IconeHistorique />, visible: true },
       ],
     },
     {

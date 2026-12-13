@@ -11,7 +11,7 @@ import Link from "next/link";
 import { Chargement } from "@/features/caisse/components/Elements";
 import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
-import { EnTete, LIEN_PRIMAIRE, ListeDemandes, Onglets } from "@/features/achats/components/Elements";
+import { EnTete, LIEN_PRIMAIRE, LIEN_SECONDAIRE, ListeDemandes, Onglets } from "@/features/achats/components/Elements";
 import { STATUTS_CLOS } from "@/features/achats/libelles";
 import { useDemandes } from "@/features/achats/useDemandes";
 
@@ -43,9 +43,14 @@ export default function MesDemandesAchat() {
         titre="Mes demandes"
         sousTitre="Où en sont vos besoins en matériel, et ce qu'il vous reste à faire."
         actions={
-          <Link href="/achats/nouvelle" className={LIEN_PRIMAIRE}>
-            Exprimer un besoin
-          </Link>
+          <>
+            <Link href="/achats/historique" className={LIEN_SECONDAIRE}>
+              Voir l&apos;historique
+            </Link>
+            <Link href="/achats/nouvelle" className={LIEN_PRIMAIRE}>
+              Exprimer un besoin
+            </Link>
+          </>
         }
       />
 
