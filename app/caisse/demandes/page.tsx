@@ -30,7 +30,7 @@ const ETATS: { cle: Etat; libelle: string; pastille?: string }[] = [
   { cle: "tous", libelle: "Toutes" },
   { cle: "completer", libelle: "À compléter par vous", pastille: "bg-red-600" },
   { cle: "validation", libelle: "En validation", pastille: "bg-amber-500" },
-  { cle: "accordee", libelle: "Accordées", pastille: "bg-emerald-600" },
+  { cle: "accordee", libelle: "Accordées, en paiement", pastille: "bg-emerald-600" },
 ];
 const TYPES: { cle: "tous" | TypeCaisse; libelle: string }[] = [
   { cle: "tous", libelle: "Tous les types" },
@@ -171,7 +171,7 @@ function MesDemandesCaisse() {
       <header className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Mes demandes</h1>
-          <p className="text-sm text-slate-500 mt-1">Vos demandes en cours, de l’envoi jusqu’à la remise de l’argent.</p>
+          <p className="text-sm text-slate-500 mt-1">Vos demandes en cours, de l’envoi jusqu’au paiement. Une fois réglée et comptabilisée, une demande passe dans l’historique.</p>
         </div>
         <div className="flex gap-2">
           <Link href="/caisse/historique" className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50">
@@ -221,6 +221,17 @@ function MesDemandesCaisse() {
                 </button>
               );
             })}
+            {/* Réglées et comptabilisées (ou annulées) : elles quittent cette page pour l'historique */}
+            <Link
+              href="/caisse/historique"
+              title="Les demandes réglées et comptabilisées, ou annulées, passent dans l'historique"
+              className="shrink-0 flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-500 hover:text-slate-800 hover:shadow-[inset_0_-2px_0_#CBD5E1] focus:outline-none focus-visible:bg-slate-100"
+            >
+              <span className="w-2 h-2 bg-slate-400" aria-hidden />
+              Terminées
+              <span className="tabular-nums text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600">{nbClos}</span>
+              <span aria-hidden className="text-slate-400">→</span>
+            </Link>
           </div>
 
           {/* Recherche, type, tri, vue */}
