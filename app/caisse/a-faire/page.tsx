@@ -5,9 +5,12 @@ import Link from "next/link";
 import { caisseApi, type DemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { signalerMajCaisse, useCaisse } from "@/features/caisse/CaisseContext";
-import { Bouton, CarteDossier, Chargement, EtatVide, TitrePage } from "@/features/caisse/components/Elements";
+import { BadgeStatut, Bouton, CarteDossier, Chargement, EtatVide, TitrePage } from "@/features/caisse/components/Elements";
 import { IconeAFaire } from "@/features/caisse/components/Icones";
-import { actionAttendue } from "@/features/caisse/utils";
+import { LIBELLE_TYPE, actionAttendue, fcfa } from "@/features/caisse/utils";
+
+/** Dossiers encore en circuit (validation, puis paiement) */
+const EN_CIRCUIT = ["EN_VALIDATION_SUPERIEUR", "EN_VALIDATION_TRESORERIE", "EN_VALIDATION_DFC", "EN_VALIDATION_DG", "APPROUVEE", "PIECE_EDITEE", "FONDS_DECAISSES", "BON_ARCHIVE"];
 
 const GROUPES = [
   { cle: "decider", titre: "À valider" },
@@ -60,6 +63,7 @@ function DecisionRapide({ d, apres }: { d: DemandeCaisse; apres: () => void }) {
 export default function AFaireCaisse() {
   const { profil, aRole, traiteDesDossiers } = useCaisse();
   const [liste, setListe] = useState<DemandeCaisse[] | null>(null);
+  const [tous, setTous] = useState<DemandeCaisse[] | null>(null);
 
   // Ce qui arrivera ici, selon les rôles de la personne
   const points = [
@@ -73,7 +77,33 @@ export default function AFaireCaisse() {
 
   const charger = useCallback(() => {
     caisseApi.lister("a-traiter").then(setListe).catch((e) => toast.depuisErreur(e, "La liste n’a pas pu être chargée."));
+    // Pour dire où sont les autres dossiers (sans ça, une liste vide laisse croire qu'il n'y a rien)
+    caisseApi.lister("toutes").then(setTous).catch(() => setTous([]));
   }, []);
+
+  // En cours ailleurs dans le circuit : ni à moi d'agir, ni mes propres demandes
+  const ailleurs = (tous ?? []).filter((d) => EN_CIRCUIT.includes(d.statut) && d.demandeurId !== profil?.id && !(liste ?? []).some((x) => x.id === d.id));
+  const enRoute = traiteDesDossiers && ailleurs.length > 0 && (
+    <section className="mt-8">
+      <h2 className="text-[15px] font-bold text-slate-900">En cours ailleurs dans le circuit</h2>
+      <p className="text-[13px] text-slate-500 mt-0.5 mb-3">Ces dossiers n&apos;attendent pas encore votre action : voici chez qui ils sont.</p>
+      <ul className="bg-white border border-slate-200 divide-y divide-slate-100">
+        {ailleurs.slice(0, 10).map((d) => (
+          <li key={d.id}>
+            <Link href={`/caisse/a-faire/${d.id}`} className="group px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 hover:bg-orange-50/40 transition-colors">
+              <span className="font-mono text-[12px] font-bold text-slate-500 w-28 shrink-0">{d.reference}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-bold text-slate-900 truncate group-hover:text-[#C25E00]">{d.demandeurNom ?? "—"}</span>
+                <span className="block text-xs text-slate-500 truncate">{LIBELLE_TYPE[d.type]} · {d.motif}</span>
+              </span>
+              <span className="text-[13px] font-bold font-mono tabular-nums text-slate-900">{fcfa(d.montant)}</span>
+              <BadgeStatut statut={d.statut} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   useEffect(() => { charger(); }, [charger]);
 
   return (
@@ -127,6 +157,7 @@ export default function AFaireCaisse() {
           })}
         </div>
       )}
+      {liste && enRoute}
     </div>
   );
 }

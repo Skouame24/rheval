@@ -1,47 +1,97 @@
+// ============================================================
+// features/caisse/components/gestion/OngletDemandes.tsx
+// Tous les dossiers, regroupés par où ils en sont, avec recherche.
+// ============================================================
+
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { caisseApi, type DemandeCaisse } from "@/lib/api/caisse.api";
-import { toast } from "@/lib/ui/toast";
-import { Carte, Chargement, TableauDemandes } from "@/features/caisse/components/Elements";
-import { STATUT } from "@/features/caisse/utils";
+import React, { useMemo, useState } from "react";
+import type { DemandeCaisse } from "@/lib/api/caisse.api";
+import { Chargement, TableauDemandes } from "@/features/caisse/components/Elements";
+import { fcfa } from "@/features/caisse/utils";
 
-export function OngletDemandes() {
-  const [liste, setListe] = useState<DemandeCaisse[] | null>(null);
+/** Les grandes étapes d'un dossier, dans l'ordre du circuit */
+const ETAPES: Array<{ cle: string; libelle: string; statuts: string[] }> = [
+  { cle: "validation", libelle: "En validation", statuts: ["EN_VALIDATION_SUPERIEUR", "EN_VALIDATION_TRESORERIE", "EN_VALIDATION_DFC", "EN_VALIDATION_DG"] },
+  { cle: "sortir", libelle: "Accordé, à sortir", statuts: ["APPROUVEE", "PIECE_EDITEE"] },
+  { cle: "justifier", libelle: "Payé, à justifier", statuts: ["FONDS_DECAISSES", "BON_ARCHIVE"] },
+  { cle: "clos", libelle: "Clos", statuts: ["COMPTABILISEE", "ANNULEE"] },
+  { cle: "demandeur", libelle: "Chez le demandeur", statuts: ["BROUILLON", "RETOURNEE"] },
+];
+
+const CHAMP = "h-10 border border-slate-300 bg-white px-3 text-sm focus:outline-none focus:border-[#F0822A] focus:ring-2 focus:ring-orange-100";
+
+export function OngletDemandes({ demandes }: { demandes: DemandeCaisse[] | null }) {
+  const [etape, setEtape] = useState<string>("");
   const [type, setType] = useState("");
-  const [statut, setStatut] = useState("");
   const [q, setQ] = useState("");
-  useEffect(() => {
-    caisseApi.lister("toutes").then(setListe).catch((e) => toast.depuisErreur(e, "Les demandes n'ont pas pu être chargées."));
-  }, []);
+
+  const resume = useMemo(
+    () =>
+      ETAPES.map((e) => {
+        const ds = (demandes ?? []).filter((d) => e.statuts.includes(d.statut));
+        return { ...e, nombre: ds.length, total: ds.reduce((t, d) => t + d.montant, 0) };
+      }),
+    [demandes],
+  );
+
   const filtrees = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (liste ?? []).filter(
+    const statuts = ETAPES.find((e) => e.cle === etape)?.statuts;
+    return (demandes ?? []).filter(
       (d) =>
+        (!statuts || statuts.includes(d.statut)) &&
         (!type || d.type === type) &&
-        (!statut || d.statut === statut) &&
         (!t || `${d.reference} ${d.demandeurNom ?? ""} ${d.motif}`.toLowerCase().includes(t)),
     );
-  }, [liste, type, statut, q]);
-  const champ = "border border-slate-300 bg-white px-3 py-2 text-sm";
+  }, [demandes, etape, type, q]);
+
+  if (!demandes) return <Chargement forme="tableau" />;
+
   return (
-    <div>
-      <div className="flex flex-wrap gap-2 mb-4">
-        <input className={`${champ} flex-1 min-w-48`} placeholder="Référence, demandeur, motif…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className={champ} value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">Tous les types</option>
-          <option value="AVANCE">Avances</option>
-          <option value="DEPENSE">Dépenses</option>
-          <option value="REMBOURSEMENT">Remboursements</option>
-        </select>
-        <select className={champ} value={statut} onChange={(e) => setStatut(e.target.value)}>
-          <option value="">Tous les statuts</option>
-          {Object.entries(STATUT).map(([k, v]) => (
-            <option key={k} value={k}>{v.libelle}</option>
-          ))}
-        </select>
+    <div className="flex flex-col gap-5">
+      {/* Où en sont les dossiers : chaque case filtre la liste */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-px bg-slate-200 border border-slate-200">
+        {resume.map((e) => {
+          const choisi = etape === e.cle;
+          return (
+            <button
+              key={e.cle}
+              type="button"
+              aria-pressed={choisi}
+              onClick={() => setEtape(choisi ? "" : e.cle)}
+              className={`text-left px-4 py-3.5 transition-colors ${choisi ? "bg-slate-900 text-white" : "bg-white hover:bg-orange-50/40"}`}
+            >
+              <span className={`block text-[12px] font-semibold ${choisi ? "text-slate-300" : "text-slate-500"}`}>{e.libelle}</span>
+              <span className="mt-1 block text-2xl font-black tabular-nums">{e.nombre}</span>
+              <span className={`block text-[11px] font-mono tabular-nums ${choisi ? "text-orange-200" : "text-slate-500"}`}>{fcfa(e.total)}</span>
+            </button>
+          );
+        })}
       </div>
-      <Carte>{liste ? <TableauDemandes demandes={filtrees} vide="Aucune demande ne correspond." montrerDemandeur /> : <Chargement forme="tableau" />}</Carte>
+
+      <section className="bg-white border border-slate-200">
+        <div className="p-3 flex flex-wrap items-center gap-2 border-b border-slate-100">
+          <input className={`${CHAMP} flex-1 min-w-52`} placeholder="Rechercher : référence, demandeur, motif…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className={CHAMP} value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
+            <option value="">Tous les types</option>
+            <option value="AVANCE">Avances</option>
+            <option value="DEPENSE">Dépenses</option>
+            <option value="REMBOURSEMENT">Remboursements</option>
+          </select>
+          <span className="ml-auto text-[12px] text-slate-500">
+            {filtrees.length} dossier{filtrees.length > 1 ? "s" : ""}
+            {etape && (
+              <button type="button" onClick={() => setEtape("")} className="ml-2 font-bold text-[#C25E00] hover:underline">
+                Tout afficher
+              </button>
+            )}
+          </span>
+        </div>
+        <div className="px-5 pb-2">
+          <TableauDemandes demandes={filtrees} vide="Aucun dossier ne correspond." montrerDemandeur />
+        </div>
+      </section>
     </div>
   );
 }

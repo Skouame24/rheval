@@ -333,8 +333,8 @@ export function TableauDemandes({ demandes, vide, montrerDemandeur = false }: { 
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
-            <th className="py-2 pr-3">Référence</th>
+          <tr className="text-left text-[12px] font-semibold text-slate-500 border-b border-slate-200">
+            <th className="py-2.5 pr-3">Référence</th>
             <th className="py-2 pr-3">Type</th>
             {montrerDemandeur && <th className="py-2 pr-3">Demandeur</th>}
             <th className="py-2 pr-3">Motif</th>

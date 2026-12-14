@@ -11,10 +11,17 @@ import { IconeAttention } from "@/features/caisse/components/Icones";
 import { useAchats } from "@/features/achats/AchatsContext";
 import { EnTete, ListeDemandes } from "@/features/achats/components/Elements";
 import { useDemandes } from "@/features/achats/useDemandes";
+import { STATUTS_CLOS } from "@/features/achats/libelles";
 
 export default function ATraiterAchats() {
-  const { profil } = useAchats();
+  const { profil, aRole } = useAchats();
   const { demandes, erreur } = useDemandes("a-traiter");
+  // Pour dire où sont les autres demandes (sans ça, une liste vide laisse croire qu'il n'y a rien)
+  const voitTout = aRole("RH", "ACHATS", "FINANCE", "DG", "AUDITEUR", "ADMIN_ACHATS");
+  const toutes = useDemandes("toutes", !!profil && voitTout);
+  const ailleurs = (toutes.demandes ?? []).filter(
+    (d) => !STATUTS_CLOS.includes(d.statut) && !["BROUILLON", "RETOURNEE"].includes(d.statut) && d.demandeurId !== profil?.id && !(demandes ?? []).some((x) => x.id === d.id),
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -42,6 +49,15 @@ export default function ATraiterAchats() {
           ) : (
             <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur rubrique="/achats/a-traiter" />
           )}
+        </section>
+      )}
+      {demandes && ailleurs.length > 0 && (
+        <section className="bg-white border border-slate-200">
+          <div className="px-5 py-3.5 border-b border-slate-100">
+            <h2 className="text-[15px] font-bold text-slate-900">En cours ailleurs dans le circuit</h2>
+            <p className="text-[12px] text-slate-500">Elles n&apos;attendent pas encore votre action : voici où elles en sont.</p>
+          </div>
+          <ListeDemandes demandes={ailleurs.slice(0, 10)} moi={profil?.id} montrerDemandeur rubrique="/achats/a-traiter" />
         </section>
       )}
     </div>
