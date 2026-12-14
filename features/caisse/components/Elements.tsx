@@ -199,24 +199,30 @@ const LIBELLE_ETAPE: Record<string, string> = { SUPERIEUR: "Supérieur hiérarch
 const ACTEUR_AVAL: Record<string, string> = { CAISSIER: "Caissier", COMPTABLE: "Comptable" };
 
 /**
- * Frise du dossier, calquée sur le schéma de la DFC :
- * phase 1 = demande puis une validation par niveau ; phase 2 = 6. édition et archivage de la pièce (GED),
- * 7. sortie de caisse et bon (hors GED), 8. scan du bon et archivage, 9. comptabilisation.
+ * Frise du dossier, dans l'ordre du schéma de la DFC, en mots simples :
+ * la demande, une validation par niveau, puis le paiement en 4 gestes
+ * (pièce de caisse, remise de l'argent, bon signé joint, comptabilisation).
  */
+export function gestesPaiement(d: Pick<DemandeCaisse, "circuit" | "type">): Array<{ statut: string; label: string; qui: string; geste: string }> {
+  const aval = ACTEUR_AVAL[d.circuit?.roleAval ?? (d.type === "AVANCE" ? "CAISSIER" : "COMPTABLE")];
+  return [
+    { statut: "APPROUVEE", label: "Pièce de caisse", qui: aval, geste: "Édite et imprime la pièce de caisse (numéro unique, à faire signer)" },
+    { statut: "PIECE_EDITEE", label: "Remise de l'argent", qui: aval, geste: "Remet l'argent au bénéficiaire, qui signe le bon" },
+    { statut: "FONDS_DECAISSES", label: "Bon signé joint", qui: aval, geste: "Scanne le bon signé et le joint au dossier" },
+    { statut: "BON_ARCHIVE", label: "Comptabilisation", qui: "Comptable", geste: "Enregistre l'opération en comptabilité : le dossier est clos" },
+  ];
+}
+
 export function Parcours({ d, compact = false, sansLibelle = false }: { d: Pick<DemandeCaisse, "statut" | "circuit" | "etape" | "superieurId" | "type">; compact?: boolean; sansLibelle?: boolean }) {
   const roles = (d.circuit?.etapes ?? [{ ordre: 1, role: "SUPERIEUR" }, { ordre: 2, role: "TRESORIER" }, { ordre: 3, role: "DFC" }, { ordre: 4, role: "DG" }])
     .slice()
     .sort((a, b) => a.ordre - b.ordre)
     .filter((e) => e.role !== "SUPERIEUR" || d.superieurId)
     .map((e) => e.role);
-  const aval = ACTEUR_AVAL[d.circuit?.roleAval ?? (d.type === "AVANCE" ? "CAISSIER" : "COMPTABLE")];
   const steps = [
-    { label: "Demande de sortie de caisse", sous: "Demandeur" },
-    ...roles.map((r) => ({ label: `Validation ${LIBELLE_ETAPE[r] ?? r}`, sous: d.circuit?.regleRefus === "RETOUR_ETAPE_PRECEDENTE" ? "Non → étape précédente" : "Non → demandeur" })),
-    { label: "Édition et archivage pièce de caisse", sous: `${aval} · GED` },
-    { label: "Sortie de caisse et bon de caisse", sous: `${aval} · hors GED` },
-    { label: "Scan du bon de sortie et archivage", sous: aval },
-    { label: "Comptabilisation du mouvement", sous: "Comptable" },
+    { label: "Demande", sous: "Demandeur" },
+    ...roles.map((r) => ({ label: "Validation", sous: LIBELLE_ETAPE[r] ?? r })),
+    ...gestesPaiement(d).map((g) => ({ label: g.label, sous: g.qui })),
   ];
   const iPiece = roles.length + 1;
   let courant: number;
@@ -234,7 +240,7 @@ export function Parcours({ d, compact = false, sansLibelle = false }: { d: Pick<
   if (compact) {
     const annulee = courant === -1;
     const termine = courant >= steps.length;
-    const libelle = annulee ? "Demande annulée" : termine ? "Terminé : dossier comptabilisé" : retour ? "À corriger par le demandeur" : steps[courant]!.label;
+    const libelle = annulee ? "Demande annulée" : termine ? "Terminé : dossier comptabilisé" : retour ? "À corriger par le demandeur" : steps[courant]!.label === "Validation" ? `Validation : ${steps[courant]!.sous}` : steps[courant]!.label;
     return (
       <div>
         <div className="flex gap-1" aria-hidden>

@@ -6,7 +6,7 @@ import { caisseApi, type Caisse, type DetailDemandeCaisse } from "@/lib/api/cais
 import { toast } from "@/lib/ui/toast";
 import { confirmer } from "@/lib/ui/confirmer";
 import { signalerMajCaisse } from "@/features/caisse/CaisseContext";
-import { Bouton, Carte, Chargement, Parcours } from "@/features/caisse/components/Elements";
+import { Bouton, Carte, Chargement, Parcours, gestesPaiement } from "@/features/caisse/components/Elements";
 import { useCaisse } from "@/features/caisse/CaisseContext";
 import { PieceCaisse } from "@/features/caisse/components/PieceCaisse";
 import { LIBELLE_ROLE, LIBELLE_TYPE, dateFr, fcfa, phraseStatut } from "@/features/caisse/utils";
@@ -111,6 +111,16 @@ export default function DetailDemandeCaissePage() {
   const bon = d.fichiers.find((f) => f.nature === "BON");
   const pieceArchivee = d.fichiers.find((f) => f.nature === "PIECE");
   const dernierRefus = [...d.validations].reverse().find((v) => v.decision === "NON");
+  const gestes = gestesPaiement(d);
+  const iGeste = gestes.findIndex((g) => g.statut === d.statut);
+  const gesteAval = ["editerPiece", "decaisser", "archiverBon", "comptabiliser"].some(a);
+  // Qui doit agir maintenant, et quoi faire : dit à tous ceux qui n'ont pas la main
+  const prochaine: { qui: string; quoi: string } | null = d.statut.startsWith("EN_VALIDATION")
+    ? { qui: d.etape?.role === "SUPERIEUR" ? "Le supérieur hiérarchique" : LIBELLE_ROLE[d.etape?.role ?? ""] ?? "Le valideur", quoi: "valide ou refuse la demande" }
+    : iGeste >= 0
+      ? { qui: gestes[iGeste]!.qui === "Comptable" ? "Le comptable" : "Le caissier", quoi: gestes[iGeste]!.geste.charAt(0).toLowerCase() + gestes[iGeste]!.geste.slice(1) }
+      : null;
+  const sansAction = !d.actions.some((x) => x !== "imprimerPiece");
 
   return (
     <div>
@@ -136,12 +146,35 @@ export default function DetailDemandeCaissePage() {
         </div>
       )}
 
+      {sansAction && prochaine && (
+        <div className="mb-4 bg-white border border-slate-200 border-l-4 border-l-[#F0822A] px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1">
+          <p className="text-[13px] font-semibold text-slate-500">Prochaine étape</p>
+          <p className="text-sm text-slate-900 flex-1 min-w-60">
+            <span className="font-bold">{prochaine.qui}</span> {prochaine.quoi}. Le dossier l&apos;attend dans son espace « À faire ».
+          </p>
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 flex flex-col gap-4">
           {/* ── Actions permises (calculées par l'API) ── */}
           {d.actions.some((x) => x !== "imprimerPiece") && (
             <Carte titre="À vous de jouer" className="border-2 border-[#F0822A]">
               <div className="flex flex-col gap-3">
+                {/* Paiement : les 4 gestes, dans l'ordre, et celui à faire maintenant */}
+                {gesteAval && iGeste >= 0 && (
+                  <ol className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-200 border border-slate-200 mb-1">
+                    {gestes.map((g, i) => (
+                      <li key={g.statut} className={`px-3 py-2.5 ${i === iGeste ? "bg-orange-50" : "bg-white"}`}>
+                        <span className={`inline-flex w-5 h-5 items-center justify-center text-[10px] font-black ${i < iGeste ? "bg-slate-900 text-white" : i === iGeste ? "bg-[#F0822A] text-white" : "bg-slate-100 text-slate-500"}`}>
+                          {i < iGeste ? "✓" : i + 1}
+                        </span>
+                        <span className={`mt-1.5 block text-[12px] font-bold ${i <= iGeste ? "text-slate-900" : "text-slate-400"}`}>{g.label}</span>
+                        <span className="block text-[11px] text-slate-500">{g.qui}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 {a("decider") && (
                   <div className="flex flex-col gap-2">
                     <p className="text-sm">
@@ -172,7 +205,7 @@ export default function DetailDemandeCaissePage() {
 
                 {a("editerPiece") && (
                   <div className="flex flex-wrap items-center gap-3">
-                    <p className="text-sm flex-1">Tout le monde a validé. Éditez la pièce de caisse : elle reçoit un numéro unique et s’imprime pour la signature.</p>
+                    <p className="text-sm flex-1">Tout le monde a validé. <span className="font-bold">Éditez la pièce de caisse</span> : elle reçoit un numéro unique et s’imprime. Ensuite viendra la remise de l’argent.</p>
                     <Bouton disabled={occupe} onClick={async () => { if (await agir(() => caisseApi.editerPiece(d.id), "Pièce de caisse éditée.", "La pièce n'a pas pu être éditée.")) setVoirPiece(true); }}>Éditer la pièce</Bouton>
                   </div>
                 )}
@@ -187,6 +220,17 @@ export default function DetailDemandeCaissePage() {
                       </select>
                       <input className={champ} placeholder="Bénéficiaire qui reçoit les fonds" value={beneficiaire} onChange={(e) => setBeneficiaire(e.target.value)} />
                     </div>
+                    {(() => {
+                      const c = caisses.find((x) => x.id === caisseId);
+                      return c && c.solde < d.montant ? (
+                        <p className="text-xs font-semibold text-red-700">
+                          Solde insuffisant ({fcfa(c.solde)}) : il manque {fcfa(d.montant - c.solde)}. La Trésorerie ou la DFC doit d’abord approvisionner la caisse (Gestion de la caisse).
+                        </p>
+                      ) : null;
+                    })()}
+                    {caisses.length === 0 && (
+                      <p className="text-xs font-semibold text-red-700">Aucune caisse active : la DFC doit d’abord en créer une (Gestion de la caisse), puis la Trésorerie l’approvisionner.</p>
+                    )}
                     <div>
                       <Bouton disabled={occupe || !caisseId} onClick={() => agir(() => caisseApi.decaisser(d.id, { caisseId, beneficiaire }), "Décaissement enregistré.", "Le décaissement n'a pas pu être enregistré.")}>J’ai remis l’argent</Bouton>
                     </div>
@@ -195,7 +239,7 @@ export default function DetailDemandeCaissePage() {
 
                 {a("archiverBon") && (
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm">Dernière étape à la caisse : scannez ou photographiez le bon signé et joignez-le au dossier.</p>
+                    <p className="text-sm">Scannez ou photographiez le <span className="font-bold">bon signé par le bénéficiaire</span> et joignez-le au dossier. Ensuite, le comptable comptabilise.</p>
                     <label className="inline-block w-fit px-4 py-2 text-sm font-bold bg-[#F0822A] text-white cursor-pointer hover:bg-[#d96f1c]">
                       {occupe ? "Envoi…" : "Joindre le bon signé (PDF, JPG, PNG)"}
                       <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" disabled={occupe}

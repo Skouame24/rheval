@@ -435,6 +435,13 @@ export function OngletCaisses({ demandes }: { demandes: DemandeCaisse[] | null }
             </Panneau>
           )}
 
+          {!peutAlimenter && caisse && (
+            <section className="bg-slate-50 border border-slate-200 p-5 text-sm text-slate-600">
+              <p className="font-bold text-slate-900">Mettre de l&apos;argent dans la caisse</p>
+              <p className="mt-1">C&apos;est la Trésorerie ou la DFC qui l&apos;approvisionne, depuis cette page. Si le solde manque, prévenez-les.</p>
+            </section>
+          )}
+
           {/* Ce qui va sortir */}
           <Panneau titre="Accordé, à sortir" aside={<span className="font-mono text-[11px] px-1.5 py-0.5 bg-slate-100 text-slate-600">{chiffres.aSortir.length}</span>}>
             {chiffres.aSortir.length === 0 ? (
