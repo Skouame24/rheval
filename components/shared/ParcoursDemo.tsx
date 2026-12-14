@@ -99,9 +99,16 @@ function parcoursDe(chemin: string): Parcours | null {
   return null;
 }
 
-/** Sur une demande précise, on y reste : la même demande, vue par la personne suivante */
-function surUneDemande(chemin: string): boolean {
-  return /\/demandes\/(?!nouvelle)[^/]+/.test(chemin);
+/**
+ * Sur une demande précise d'Achats ou de la Caisse, on y reste : la même demande,
+ * vue par la personne suivante. On repasse par /demandes/[id] : la fiche place
+ * elle-même la demande dans « Mes demandes » (la sienne) ou dans l'espace de
+ * validation (celle d'un autre). Sinon : la page de travail de la personne.
+ */
+function demandeOuverte(chemin: string): string | null {
+  const m = chemin.match(/^\/(achats|caisse)\/(demandes|a-traiter|service|finance|traitees|historique|toutes|a-faire|gestion)\/([^/]+)$/);
+  if (!m || m[3] === "nouvelle") return null;
+  return `/${m[1]}/demandes/${m[3]}`;
 }
 
 export function ParcoursDemo() {
@@ -127,7 +134,7 @@ export function ParcoursDemo() {
 
   const passer = (e: Etape) => {
     setEnCours(e.cle);
-    void signIn("demo", { compte: e.cle, callbackUrl: surUneDemande(chemin) ? chemin : e.page });
+    void signIn("demo", { compte: e.cle, callbackUrl: demandeOuverte(chemin) ?? e.page });
   };
   const suivant = index >= 0 && index < etapes.length - 1 ? etapes[index + 1] : null;
 

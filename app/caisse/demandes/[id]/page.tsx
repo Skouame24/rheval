@@ -21,8 +21,9 @@ export default function DetailDemandeCaissePage() {
   // le menu reste sur la rubrique de travail. /caisse/demandes = les demandes de la personne connectée.
   const chemin = usePathname() ?? "";
   const rubrique = chemin.slice(0, chemin.lastIndexOf("/")) || "/caisse/demandes";
-  // Revient à la page d'où l'on vient ; sinon à la rubrique
-  const retour = () => (window.history.length > 1 ? router.back() : router.push(rubrique));
+  // Toujours la rubrique, jamais l'historique du navigateur : après un changement
+  // de compte, « précédent » ramènerait sur les pages de la personne d'avant.
+  const retour = () => router.push(rubrique);
   const boutonRetour = (
     <button
       type="button"
@@ -60,10 +61,13 @@ export default function DetailDemandeCaissePage() {
 
   // « Mes demandes » est l'espace personnel : le dossier de quelqu'un d'autre
   // (lien d'une notification, par exemple) s'ouvre dans « À faire ».
+  // Et l'inverse : ma propre demande ne s'ouvre pas dans « À faire ».
+  const aMoi = !!d && !!profil && d.demandeurId === profil.id;
   const pasAMoi = !!d && !!profil && d.demandeurId !== profil.id;
   useEffect(() => {
     if (pasAMoi && rubrique === "/caisse/demandes") router.replace(`/caisse/a-faire/${id}`);
-  }, [pasAMoi, rubrique, id, router]);
+    else if (aMoi && rubrique === "/caisse/a-faire") router.replace(`/caisse/demandes/${id}`);
+  }, [aMoi, pasAMoi, rubrique, id, router]);
 
   useEffect(() => {
     if (d?.actions.includes("decaisser") && caisses.length === 0) {

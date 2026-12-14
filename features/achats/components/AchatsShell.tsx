@@ -36,6 +36,7 @@ const TITRES: Array<[string, string]> = [
   ["/achats/toutes", "Toutes les demandes"],
   ["/achats/reglages", "Réglages"],
   ["/achats/historique", "Historique"],
+  ["/achats/traitees", "Déjà traitées"],
   ["/achats", "Accueil"],
 ];
 
@@ -210,20 +211,28 @@ export function AchatsShell({ children }: { children: React.ReactNode }) {
   const valideur = !!profil?.estResponsable || aRole("RH", "ACHATS", "FINANCE", "DG");
 
   const sections: Array<{ titre: string; liens: Lien[] }> = [
+    // Mon espace : mes propres demandes, rien d'autre
     {
       titre: "Pour moi",
       liens: [
         { label: "Accueil", href: "/achats", icone: <IconeAccueil />, visible: true },
         { label: "Mes demandes", href: "/achats/demandes", icone: <IconeDossiers />, visible: true },
-        { label: aTraiter > 0 ? `À traiter (${aTraiter})` : "À traiter", href: "/achats/a-traiter", icone: <IconeAFaire />, visible: valideur || aTraiter > 0 },
         { label: "Historique", href: "/achats/historique", icone: <IconeHistorique />, visible: true },
       ],
     },
+    // Ce que je fais pour les autres : responsable, RH, Achats, Finance, Direction
     {
-      titre: "Gestion",
+      titre: "Ce que je dois traiter",
       liens: [
+        { label: aTraiter > 0 ? `À traiter (${aTraiter})` : "À traiter", href: "/achats/a-traiter", icone: <IconeAFaire />, visible: valideur || aTraiter > 0 },
         { label: "Service Achats", href: "/achats/service", icone: <IconeArchive />, visible: aRole("ACHATS", "AUDITEUR", "ADMIN_ACHATS") },
         { label: "Finance", href: "/achats/finance", icone: <IconeValidation />, visible: aRole("FINANCE", "AUDITEUR", "ADMIN_ACHATS") },
+        { label: "Déjà traitées", href: "/achats/traitees", icone: <IconeHistorique />, visible: valideur },
+      ],
+    },
+    {
+      titre: "Pilotage",
+      liens: [
         { label: "Toutes les demandes", href: "/achats/toutes", icone: <IconeHistorique />, visible: aRole("RH", "ACHATS", "FINANCE", "DG", "AUDITEUR", "ADMIN_ACHATS") },
         { label: "Réglages", href: "/achats/reglages", icone: <IconeReglages />, visible: aRole("ADMIN_ACHATS", "AUDITEUR") },
       ],
