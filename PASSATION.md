@@ -192,7 +192,7 @@ npx prisma db execute --schema prisma/schema-caisse.prisma --file prisma/sql/AAA
 - Les comptes sont dans `rhevalback/prisma/demo/comptes-demo.json` (copie côté front : `rheval/lib/server/comptes-demo.json`). Les comptes (clés, identifiants, noms) doivent être les mêmes dans les deux fichiers ; les rôles Caisse et Achats (`rolesCaisse`, `rolesAchats`) ne servent que côté back.
 - En démo, un bouton jaune **« Démo : changer de profil »** dans Absences, Missions, Caisse et Achats fait passer d'une personne à l'autre dans l'ordre du circuit (`rheval/components/shared/ParcoursDemo.tsx`).
 - Scripts de démo (sur la démo uniquement, ils refusent les bases de production) :
-  - `npm run demo:achats -- --confirmer` : donne les rôles Achats et Finance aux comptes fictifs, n'efface rien ;
+  - `npm run demo:roles -- --confirmer` : donne aux comptes fictifs leurs rôles Caisse (Trésorier, DFC, Caissier, Comptable) et Achats (Service Achats, Finance), n'efface rien. À relancer si un valideur voit « Collaborateur » et une liste « À faire » vide ;
   - `ENVIRONNEMENT=demo npm run demo:preparer -- --confirmer` : **vide** la base de démo et recrée l'organisation fictive.
 
 ---
