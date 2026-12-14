@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { caisseApi, type Caisse, type DetailDemandeCaisse } from "@/lib/api/caisse.api";
 import { toast } from "@/lib/ui/toast";
 import { confirmer } from "@/lib/ui/confirmer";
@@ -17,8 +17,12 @@ export default function DetailDemandeCaissePage() {
   const { id } = useParams<{ id: string }>();
   const { profil } = useCaisse();
   const router = useRouter();
-  // Revient à la page d'où l'on vient (Mes demandes, À faire, Historique…) ; sinon à Mes demandes
-  const retour = () => (window.history.length > 1 ? router.back() : router.push("/caisse/demandes"));
+  // La même fiche sert dans chaque rubrique (/caisse/a-faire/[id], /caisse/historique/[id]…) :
+  // le menu reste sur la rubrique de travail. /caisse/demandes = les demandes de la personne connectée.
+  const chemin = usePathname() ?? "";
+  const rubrique = chemin.slice(0, chemin.lastIndexOf("/")) || "/caisse/demandes";
+  // Revient à la page d'où l'on vient ; sinon à la rubrique
+  const retour = () => (window.history.length > 1 ? router.back() : router.push(rubrique));
   const boutonRetour = (
     <button
       type="button"
@@ -53,6 +57,13 @@ export default function DetailDemandeCaissePage() {
   useEffect(() => {
     charger();
   }, [charger]);
+
+  // « Mes demandes » est l'espace personnel : le dossier de quelqu'un d'autre
+  // (lien d'une notification, par exemple) s'ouvre dans « À faire ».
+  const pasAMoi = !!d && !!profil && d.demandeurId !== profil.id;
+  useEffect(() => {
+    if (pasAMoi && rubrique === "/caisse/demandes") router.replace(`/caisse/a-faire/${id}`);
+  }, [pasAMoi, rubrique, id, router]);
 
   useEffect(() => {
     if (d?.actions.includes("decaisser") && caisses.length === 0) {

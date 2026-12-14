@@ -76,7 +76,7 @@ export default function ToutesDemandesAchat() {
               {liste.map((d) => (
                 <tr key={d.id} className="border-b border-slate-100 hover:bg-orange-50/40">
                   <td className="py-2.5 px-3 font-mono text-xs">
-                    <Link href={`/achats/demandes/${d.id}`} className="text-[#C25E00] font-bold hover:underline">
+                    <Link href={`/achats/toutes/${d.id}`} className="text-[#C25E00] font-bold hover:underline">
                       {d.numero}
                     </Link>
                   </td>

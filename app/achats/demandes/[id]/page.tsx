@@ -2,12 +2,15 @@
 // app/achats/demandes/[id]/page.tsx — une demande d'achat
 // Suivi, motif de retour, articles, prix et budget (selon les droits),
 // commande, réception, remise, pièces, historique ; actions à droite.
+// La même fiche sert dans chaque rubrique (/achats/a-traiter/[id],
+// /achats/service/[id]…) : le menu reste sur la rubrique de travail.
+// Sous /achats/demandes, seulement les demandes de la personne connectée.
 // ============================================================
 
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { achatsApi, type DetailDemandeAchat } from "@/lib/api/achats.api";
 import { messageErreur } from "@/lib/ui/toast";
 import { Chargement } from "@/features/caisse/components/Elements";
@@ -23,6 +26,8 @@ const CONFORMITE: Record<string, string> = { CONFORME: "Conforme", NON_CONFORME:
 export default function DetailDemandeAchatPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const chemin = usePathname() ?? "";
+  const rubrique = chemin.slice(0, chemin.lastIndexOf("/")) || "/achats/demandes";
   const { profil } = useAchats();
   const [d, setD] = useState<DetailDemandeAchat | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -47,7 +52,14 @@ export default function DetailDemandeAchatPage() {
     };
   }, [id]);
 
-  const retour = () => (window.history.length > 1 ? router.back() : router.push("/achats/demandes"));
+  // « Mes demandes » est l'espace personnel : la demande de quelqu'un d'autre
+  // (lien d'une notification, par exemple) s'ouvre dans « À traiter ».
+  const pasAMoi = !!d && !!profil && d.demandeurId !== profil.id;
+  useEffect(() => {
+    if (pasAMoi && rubrique === "/achats/demandes") router.replace(`/achats/a-traiter/${id}`);
+  }, [pasAMoi, rubrique, id, router]);
+
+  const retour = () => (window.history.length > 1 ? router.back() : router.push(rubrique));
   const boutonRetour = (
     <button type="button" onClick={retour} className="inline-flex items-center gap-2 mb-4 px-3 py-2 -ml-3 text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F0822A]">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

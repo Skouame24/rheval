@@ -284,12 +284,22 @@ export function Parcours({ d, compact = false, sansLibelle = false }: { d: Pick<
   );
 }
 
+/**
+ * Où ouvrir un dossier. « Mes demandes » ne montre que les demandes de la
+ * personne connectée ; celles des autres s'ouvrent dans la rubrique de travail
+ * d'où l'on vient (À faire par défaut), pour que le menu reste juste.
+ */
+export function lienDossier(d: Pick<DemandeCaisse, "id" | "demandeurId">, moi?: string, rubrique?: string): string {
+  if (rubrique) return `${rubrique}/${d.id}`;
+  return d.demandeurId === moi ? `/caisse/demandes/${d.id}` : `/caisse/a-faire/${d.id}`;
+}
+
 /** Un dossier en carte : quoi, combien, où il en est (phrase), parcours */
-export function CarteDossier({ d, moi, montrerDemandeur = false, pied }: { d: DemandeCaisse; moi?: string; montrerDemandeur?: boolean; pied?: React.ReactNode }) {
+export function CarteDossier({ d, moi, montrerDemandeur = false, pied, rubrique }: { d: DemandeCaisse; moi?: string; montrerDemandeur?: boolean; pied?: React.ReactNode; rubrique?: string }) {
   const enAttenteDeMoi = d.statut === "RETOURNEE" && d.demandeurId === moi;
   return (
     <article className={`bg-white border ${enAttenteDeMoi ? "border-red-300" : "border-slate-200"} hover:border-[#F0822A] transition-colors`}>
-      <Link href={`/caisse/demandes/${d.id}`} className="block p-4">
+      <Link href={lienDossier(d, moi, rubrique)} className="block p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex gap-3 min-w-0">
           <div className="w-10 h-10 shrink-0 flex items-center justify-center bg-orange-50 text-[#F0822A] border border-orange-100">
@@ -337,7 +347,7 @@ export function TableauDemandes({ demandes, vide, montrerDemandeur = false }: { 
           {demandes.map((d) => (
             <tr key={d.id} className="border-b border-slate-100 hover:bg-orange-50/40">
               <td className="py-2.5 pr-3 font-mono text-xs">
-                <Link href={`/caisse/demandes/${d.id}`} className="text-[#C25E00] font-bold hover:underline">{d.reference}</Link>
+                <Link href={`/caisse/gestion/${d.id}`} className="text-[#C25E00] font-bold hover:underline">{d.reference}</Link>
               </td>
               <td className="py-2.5 pr-3">{LIBELLE_TYPE[d.type]}</td>
               {montrerDemandeur && <td className="py-2.5 pr-3">{d.demandeurNom ?? "—"}</td>}

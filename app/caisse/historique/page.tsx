@@ -232,7 +232,7 @@ function LigneHistorique({ d }: { d: DemandeCaisse }) {
   const cloture = dateCloture(d);
   return (
     <li>
-      <Link href={`/caisse/demandes/${d.id}`} className="group grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 hover:bg-[#FFF6EE] transition-colors focus:outline-none focus-visible:bg-[#FFF6EE]">
+      <Link href={`/caisse/historique/${d.id}`} className="group grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 hover:bg-[#FFF6EE] transition-colors focus:outline-none focus-visible:bg-[#FFF6EE]">
         {/* date de clôture */}
         <span className="text-center leading-none">
           <span className={`block text-xl font-extrabold tabular-nums ${annulee ? "text-slate-400" : "text-slate-900"}`}>{cloture.getDate()}</span>

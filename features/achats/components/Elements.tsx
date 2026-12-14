@@ -226,15 +226,25 @@ export function phraseDemande(d: DemandeAchat, moi?: string): string {
   return d.prochainActeur ? `Chez ${d.prochainActeur}, ${depuis(d.updatedAt)}.` : "";
 }
 
+/**
+ * Où ouvrir une demande. « Mes demandes » ne montre que les demandes de la
+ * personne connectée ; celles des autres s'ouvrent dans la rubrique de travail
+ * d'où l'on vient (À traiter par défaut), pour que le menu reste juste.
+ */
+export function lienDemande(d: Pick<DemandeAchat, "id" | "demandeurId">, moi?: string, rubrique?: string): string {
+  if (rubrique) return `${rubrique}/${d.id}`;
+  return d.demandeurId === moi ? `/achats/demandes/${d.id}` : `/achats/a-traiter/${d.id}`;
+}
+
 /** Une demande sur une ligne : quoi, pour qui, où elle en est, combien */
-export function LigneDemande({ d, moi, montrerDemandeur = false }: { d: DemandeAchat; moi?: string; montrerDemandeur?: boolean }) {
+export function LigneDemande({ d, moi, montrerDemandeur = false, rubrique }: { d: DemandeAchat; moi?: string; montrerDemandeur?: boolean; rubrique?: string }) {
   const aCorriger = d.statut === "RETOURNEE" && d.demandeurId === moi;
   const montant = d.montantFige ?? d.montantRetenu;
   const pour = d.beneficiaireId !== d.demandeurId ? d.beneficiaireNom : null;
   return (
     <li>
       <Link
-        href={`/achats/demandes/${d.id}`}
+        href={lienDemande(d, moi, rubrique)}
         className="group px-4 sm:px-5 py-4 flex flex-col md:flex-row md:items-center gap-3 hover:bg-orange-50/40 focus:outline-none focus-visible:bg-orange-50/60 transition-colors"
       >
         <span className="min-w-0 flex-1">
@@ -269,11 +279,11 @@ export function LigneDemande({ d, moi, montrerDemandeur = false }: { d: DemandeA
 }
 
 /** Liste de demandes dans un cadre, une par ligne */
-export function ListeDemandes({ demandes, moi, montrerDemandeur = false }: { demandes: DemandeAchat[]; moi?: string; montrerDemandeur?: boolean }) {
+export function ListeDemandes({ demandes, moi, montrerDemandeur = false, rubrique }: { demandes: DemandeAchat[]; moi?: string; montrerDemandeur?: boolean; rubrique?: string }) {
   return (
     <ul className="divide-y divide-slate-100">
       {demandes.map((d) => (
-        <LigneDemande key={d.id} d={d} moi={moi} montrerDemandeur={montrerDemandeur} />
+        <LigneDemande key={d.id} d={d} moi={moi} montrerDemandeur={montrerDemandeur} rubrique={rubrique} />
       ))}
     </ul>
   );

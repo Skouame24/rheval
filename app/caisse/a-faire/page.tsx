@@ -52,7 +52,7 @@ function DecisionRapide({ d, apres }: { d: DemandeCaisse; apres: () => void }) {
     <div className="flex flex-wrap items-center gap-2">
       <Bouton disabled={occupe} onClick={() => decider("OK")}>✓ Valider</Bouton>
       <Bouton variante="danger" disabled={occupe} onClick={() => setRefus(true)}>✕ Refuser</Bouton>
-      <Link href={`/caisse/demandes/${d.id}`} className="text-xs font-bold text-slate-500 hover:text-slate-800 ml-auto">Voir les justificatifs →</Link>
+      <Link href={`/caisse/a-faire/${d.id}`} className="text-xs font-bold text-slate-500 hover:text-slate-800 ml-auto">Voir les justificatifs →</Link>
     </div>
   );
 }
@@ -109,11 +109,12 @@ export default function AFaireCaisse() {
                       d={d}
                       moi={profil?.id}
                       montrerDemandeur
+                      rubrique="/caisse/a-faire"
                       pied={
                         g.cle === "decider" ? (
                           <DecisionRapide d={d} apres={charger} />
                         ) : (
-                          <Link href={`/caisse/demandes/${d.id}`} className="inline-block px-4 py-2 text-sm font-bold bg-[#F0822A] text-white hover:bg-[#d96f1c]">
+                          <Link href={`/caisse/a-faire/${d.id}`} className="inline-block px-4 py-2 text-sm font-bold bg-[#F0822A] text-white hover:bg-[#d96f1c]">
                             {actionAttendue(d.statut).libelle} →
                           </Link>
                         )

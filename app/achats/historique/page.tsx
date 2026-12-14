@@ -95,7 +95,7 @@ export default function HistoriqueAchats() {
           groupes.map(([mois, ds]) => (
             <div key={mois}>
               <p className="px-5 py-2 bg-slate-50 border-b border-slate-100 text-[12px] font-bold text-slate-600 first-letter:uppercase">{mois}</p>
-              <ListeDemandes demandes={ds} moi={profil?.id} montrerDemandeur={onglet === "traitees"} />
+              <ListeDemandes demandes={ds} moi={profil?.id} montrerDemandeur={onglet === "traitees"} rubrique="/achats/historique" />
             </div>
           ))
         )}

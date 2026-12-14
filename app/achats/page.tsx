@@ -21,6 +21,7 @@ import {
   BadgeUrgence,
   LIEN_PRIMAIRE,
   LIEN_SECONDAIRE,
+  lienDemande,
   phraseDemande,
 } from "@/features/achats/components/Elements";
 import { STATUTS_CLOS, fcfa } from "@/features/achats/libelles";
@@ -158,7 +159,7 @@ function Chiffre({
 }
 
 /* ── Le tableau : une colonne par étape, chaque demande à sa place ── */
-function TableauCircuit({ demandes }: { demandes: DemandeAchat[] }) {
+function TableauCircuit({ demandes, moi }: { demandes: DemandeAchat[]; moi?: string }) {
   return (
     <div className="overflow-x-auto [scrollbar-width:thin]">
       <ol className="grid grid-cols-7 min-w-[980px] divide-x divide-slate-100">
@@ -202,7 +203,7 @@ function TableauCircuit({ demandes }: { demandes: DemandeAchat[] }) {
                     return (
                       <Link
                         key={d.id}
-                        href={`/achats/demandes/${d.id}`}
+                        href={lienDemande(d, moi)}
                         style={{ animationDelay: `${120 + i * 70 + k * 50}ms` }}
                         className={`group block bg-white border p-2.5 motion-safe:animate-[achats-monte_380ms_cubic-bezier(.2,.7,.3,1)_both] hover:-translate-y-0.5 hover:border-[#F0822A] hover:shadow-[0_6px_16px_-10px_rgba(15,23,42,0.35)] transition-all ${chezVous ? "border-red-200" : "border-slate-200"}`}
                       >
@@ -565,7 +566,7 @@ export default function TableauDeBordAchats() {
             </Link>
           </div>
         ) : (
-          <TableauCircuit demandes={enCours} />
+          <TableauCircuit demandes={enCours} moi={profil.id} />
         )}
       </section>
 
@@ -593,7 +594,7 @@ export default function TableauDeBordAchats() {
                       aria-hidden
                     />
                     <Link
-                      href={`/achats/demandes/${d.id}`}
+                      href={lienDemande(d, profil.id)}
                       className="group min-w-0 flex-1"
                     >
                       <span className="flex items-baseline justify-between gap-2">

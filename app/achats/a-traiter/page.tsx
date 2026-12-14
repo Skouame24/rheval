@@ -40,7 +40,7 @@ export default function ATraiterAchats() {
               <p className="text-[13px] text-slate-500 mt-1">Vous recevez une notification dès qu&apos;une demande attend votre action.</p>
             </div>
           ) : (
-            <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur />
+            <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur rubrique="/achats/a-traiter" />
           )}
         </section>
       )}

@@ -222,7 +222,7 @@ export default function FinanceAchats() {
         <EtatVide icone={<IconeValidation taille={26} />} titre="Aucun budget à valider" texte="Les demandes chiffrées par le service Achats arrivent ici." />
       ) : (
         <section className="bg-white border border-slate-200">
-          <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur />
+          <ListeDemandes demandes={demandes} moi={profil?.id} montrerDemandeur rubrique="/achats/finance" />
         </section>
       )}
     </div>

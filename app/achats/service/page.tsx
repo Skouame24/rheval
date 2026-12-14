@@ -51,7 +51,7 @@ export default function ServiceAchats() {
           {liste.length === 0 ? (
             <p className="px-6 py-14 text-center text-sm font-bold text-slate-700">{courant.vide}</p>
           ) : (
-            <ListeDemandes demandes={liste} moi={profil?.id} montrerDemandeur />
+            <ListeDemandes demandes={liste} moi={profil?.id} montrerDemandeur rubrique="/achats/service" />
           )}
         </section>
       )}
